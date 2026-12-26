@@ -25,7 +25,7 @@ concurrency:
 jobs:
   editor:
     name: Editor and storage tests
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,6 +39,7 @@ jobs:
             package-lock.json
             desktop/package-lock.json
       - run: node --test scripts/release.test.mjs
+      - run: bash scripts/publish-release.test.sh
       - run: npm ci
       - run: npm --prefix desktop ci
       - run: npm --prefix desktop test
@@ -47,7 +48,7 @@ jobs:
 
   desktop:
     name: macOS · Apple Silicon
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 40
     env:
       MACOSX_DEPLOYMENT_TARGET: '13.0'
@@ -80,7 +81,7 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             src-tauri/target/release
-          key: macos-15-arm64-${{ steps.rust.outputs.version }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          key: macos-26-arm64-${{ steps.rust.outputs.version }}-${{ hashFiles('src-tauri/Cargo.lock') }}
       - name: Stamp build manifests
         if: steps.version.outputs.tag != ''
         env:
