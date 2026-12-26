@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "name": "远山",
+  "decoration": "book",
+  "align": "center",
+  "sizes": [2.05, 1.5, 1.35, 1.2, 1.08, 1],
+  "weights": [700, 700, 650, 600, 600, 550],
+  "lineHeight": 1.95,
+  "light": {
+    "paper": "#f7faf8",
+    "text": "#374941",
+    "heading": "#1f332b",
+    "accent": "#467660",
+    "border": "#d2dfd7",
+    "code": "#e9f1ec"
+  },
+  "dark": {
+    "paper": "#1f2926",
+    "text": "#d5dfda",
+    "heading": "#edf5ef",
+    "accent": "#9fceb2",
+    "border": "#3f534b",
+    "code": "#293b35"
+  }
+}

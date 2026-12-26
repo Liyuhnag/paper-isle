@@ -1,0 +1,24 @@
+# Dependencies and generated output
+node_modules/
+/dist/
+/release/
+/index.html
+/index.html.*.tmp
+/src-tauri/target/
+/src-tauri/gen/
+
+# Local configuration and signing material
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.pem
+*.key
+*.mobileprovision
+
+# Local editor data and system files
+.paper-isle-trash/
+.DS_Store
+._*
+*.log

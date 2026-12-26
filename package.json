@@ -1,0 +1,49 @@
+{
+  "name": "paper-isle",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run desktop",
+    "test": "npm run build && node scripts/check.mjs && node scripts/slash.mjs && node scripts/shortcuts.mjs && node scripts/ai-shortcuts.mjs && node scripts/agent-context.mjs && node scripts/projects.mjs && node scripts/controls.mjs && node scripts/tree.mjs && node scripts/notes.mjs && node scripts/formats.mjs && node scripts/close-project.mjs && node scripts/settings.mjs && node scripts/themes.mjs && node scripts/palette.mjs && node scripts/fonts.mjs && node scripts/typography.mjs && node scripts/inline-quote.mjs && node scripts/code-blocks.mjs && node scripts/table-menu.mjs && node scripts/table-widths.mjs && node scripts/rich-note.mjs && node scripts/project-images.mjs",
+    "desktop": "tauri dev --release --no-dev-server",
+    "desktop:build": "tauri build --bundles app",
+    "desktop:test": "node scripts/build.mjs --desktop && cargo test --release --manifest-path src-tauri/Cargo.toml",
+    "web": "npm run build && open index.html",
+    "desktop:smoke": "node scripts/build.mjs --desktop && cargo run --release --manifest-path src-tauri/Cargo.toml --example smoke",
+    "desktop:package": "npm run desktop:build && node scripts/package-macos.mjs"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.8.0",
+    "@codemirror/lang-cpp": "^6.0.3",
+    "@codemirror/lang-css": "^6.3.1",
+    "@codemirror/lang-go": "^6.0.1",
+    "@codemirror/lang-html": "^6.4.12",
+    "@codemirror/lang-java": "^6.0.3",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/lang-markdown": "^6.3.0",
+    "@codemirror/lang-python": "^6.2.1",
+    "@codemirror/lang-rust": "^6.0.2",
+    "@codemirror/lang-sql": "^6.10.0",
+    "@codemirror/lang-xml": "^6.1.0",
+    "@codemirror/lang-yaml": "^6.1.4",
+    "@codemirror/language": "^6.11.0",
+    "@codemirror/legacy-modes": "^6.5.5",
+    "@codemirror/state": "^6.5.0",
+    "@codemirror/view": "^6.37.0",
+    "@lezer/highlight": "^1.2.5",
+    "@lezer/markdown": "^1.4.0",
+    "@tauri-apps/api": "2.11.1",
+    "lucide-react": "0.562.0",
+    "pinyin-pro": "3.29.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "esbuild": "^0.25.0",
+    "playwright": "1.58.2"
+  }
+}
