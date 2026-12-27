@@ -75,6 +75,7 @@ export function resolveLink(element, project, doc) {
   const href = element.dataset.href.trim()
   const title = element.dataset.linkTitle
   const broken = (reason) => ({ href, title: reason, error: true })
+  // oxlint-disable-next-line no-control-regex -- Reject embedded controls before URL parsing.
   if (!href || /[\u0000-\u001f]/.test(href)) return broken('链接地址无效')
   if (/^[a-z][a-z\d+.-]*:/i.test(href)) {
     try {

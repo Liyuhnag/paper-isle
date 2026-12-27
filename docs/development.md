@@ -23,6 +23,31 @@ npm start
 | `npm run build` | 生成独立的 `index.html`，可离线打开[示例项目](guide.md#html-预览)，操作只影响页面副本 |
 | `npm run desktop:package` | 在 `release/` 生成「纸屿.app」和对应架构的 ZIP 压缩包 |
 
+## 分支与提交
+
+从最新的 `origin/main` 创建任务分支，每个分支只处理一个可独立合并的任务。分支名采用 `类型/简短描述`，描述用小写英文、数字和连字符。类型可选 `feat`、`fix`、`refactor`、`perf`、`test`、`docs`、`ci`、`chore`。
+
+```sh
+git fetch origin
+git switch --no-track -c fix/table-width origin/main
+```
+
+只暂存本次改动，提交标题采用 `类型: 简短说明`，例如 `fix: preserve table widths`。推送任务分支后向 `main` 提交 PR，说明改动和验证结果。等待编辑器和 macOS 两项检查通过后再合并。
+
+### 本地提交检查
+
+在仓库根目录执行 `npm ci` 时，`prepare` 会为当前仓库启用 [pre-commit](../.githooks/pre-commit)。已安装依赖时可以用 `npm run prepare` 重新启用。安装脚本会保留已有的自定义钩子。如已自行管理 Git 钩子，请在现有的 pre-commit 中调用 `npm run check:staged`。
+
+| 命令 | 检查范围 |
+| --- | --- |
+| `npm run check:staged` | 与提交时相同，校验分支名、暂存区空白错误、被强制加入的忽略文件及暂存代码 |
+| `npm run check` | 对当前工作区执行全量检查，在 PR 中同时校验来源分支名 |
+| `npm run test:hooks` | 在临时仓库验证安装、提交拦截和部分暂存行为 |
+
+本地钩子阻止直接提交到 `main`。检查从 Git 暂存区读取文件，不自动改写或重新暂存。JS 和 JSX 用 Oxlint 检查，前端和配置文件用 Prettier 校验格式，另有 JSON 解析、Shell 语法和 Rust 格式检查。遇到格式错误时，使用 `npx prettier --write <文件>` 或 `cargo fmt --manifest-path src-tauri/Cargo.toml`，检查差异后再用 `git add -p` 选择要提交的内容。
+
+本地 Agent 指引、环境变量文件、签名材料和构建产物由 [忽略规则](../.gitignore) 排除。只提交使用占位值的环境配置示例。文件名检查无法识别写进普通源码的密钥。
+
 ## 运行测试
 
 在项目根目录完成 `npm ci` 后运行以下命令。
@@ -47,7 +72,7 @@ bash scripts/publish-release.test.sh
 
 ## 发布 macOS 版本
 
-日常开发使用功能分支，向 `main` 提交 PR。PR 会运行编辑器回归测试、Rust 测试、WebKit 桌面测试和 macOS 打包验证。合并后，流水线会重新验证实际进入主分支的提交，通过后自动发布到 [GitHub Releases](https://github.com/Liyuhnag/paper-isle/releases)。
+PR 会独立运行全量代码检查、钩子测试、编辑器回归测试、Rust 测试、WebKit 桌面测试和 macOS 打包验证。合并后，流水线会重新验证实际进入主分支的提交，通过后自动发布到 [GitHub Releases](https://github.com/Liyuhnag/paper-isle/releases)。
 
 | 触发方式 | 版本变化示例 |
 | --- | --- |

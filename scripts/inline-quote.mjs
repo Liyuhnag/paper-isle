@@ -31,7 +31,13 @@ try {
   await title('个人笔记/行内代码与引用.md').click()
   const sample = await readFile(new URL('../assets/行内代码与引用.md', import.meta.url), 'utf8')
   assert.equal(await contents(), sample)
-  assert.deepEqual(await codes.allTextContents(), ['pine.wav', 'ffprobe pine.wav', '00:01:20', '5s', 'sounds/morning.flac'])
+  assert.deepEqual(await codes.allTextContents(), [
+    'pine.wav',
+    'ffprobe pine.wav',
+    '00:01:20',
+    '5s',
+    'sounds/morning.flac',
+  ])
   assert.equal(await quotes.count(), 5)
   assert.equal(await editor.locator('.quote-start').count(), 2)
   assert.equal(await editor.locator('.quote-end').count(), 2)

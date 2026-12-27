@@ -997,7 +997,9 @@ kbd {
   color: var(--palette-h2-color, white);
   background: var(--ornament-gradient) 0 center / 200% auto;
   box-shadow: 0 2px 5px var(--palette-h2-shadow-color, #0001);
-  transition: background-position 0.5s ease, box-shadow 0.3s ease;
+  transition:
+    background-position 0.5s ease,
+    box-shadow 0.3s ease;
 }
 [data-decoration='paper'][data-h2='capsule'] .level2:hover .heading-ink {
   background-position: 100% center;
@@ -1005,18 +1007,34 @@ kbd {
 }
 [data-decoration='paper'][data-h2='capsule'][data-tone='dark'] .level2 .heading-ink {
   color: inherit;
-  background: radial-gradient(ellipse at center bottom, var(--palette-h2-radial-color, var(--ornament-main)), transparent 70%)
+  background: radial-gradient(
+      ellipse at center bottom,
+      var(--palette-h2-radial-color, var(--ornament-main)),
+      transparent 70%
+    )
     var(--palette-h2-background, #ffffff0a);
   border-top: 1px solid var(--palette-h2-border-top, #ffffff1a);
 }
 [data-decoration='paper'][data-h2='capsule'][data-tone='dark'] .level2:hover .heading-ink {
-  background-image: radial-gradient(ellipse at center bottom, var(--palette-h2-radial-hover, var(--ornament-main)), transparent 60%);
+  background-image: radial-gradient(
+    ellipse at center bottom,
+    var(--palette-h2-radial-hover, var(--ornament-main)),
+    transparent 60%
+  );
   box-shadow: 0 4px 12px var(--palette-h2-hover-box-shadow, #0003);
 }
-.level3 { --dot-shape: var(--h3-icon-shape) }
-.level4 { --dot-shape: var(--h4-icon-shape) }
-.level5 { --dot-shape: var(--h5-icon-shape) }
-.level6 { --dot-shape: var(--h6-icon-shape) }
+.level3 {
+  --dot-shape: var(--h3-icon-shape);
+}
+.level4 {
+  --dot-shape: var(--h4-icon-shape);
+}
+.level5 {
+  --dot-shape: var(--h5-icon-shape);
+}
+.level6 {
+  --dot-shape: var(--h6-icon-shape);
+}
 [data-decoration='paper'] .heading:is(.level3, .level4, .level5, .level6)::after {
   content: '';
   display: inline-block;
@@ -1139,10 +1157,16 @@ kbd {
   position: absolute;
   left: 14px;
   top: 18px;
-  font: 20px/1 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif;
+  font:
+    20px/1 'Segoe UI Emoji',
+    'Apple Color Emoji',
+    sans-serif;
   transform: rotate(30deg);
   pointer-events: none;
-  transition: transform 0.3s ease, filter 0.3s ease, text-shadow 0.3s ease;
+  transition:
+    transform 0.3s ease,
+    filter 0.3s ease,
+    text-shadow 0.3s ease;
 }
 [data-decoration='paper'][data-tone='dark'] .quote-start::after {
   content: '💡';
@@ -1150,7 +1174,10 @@ kbd {
   opacity: 0.8;
 }
 [data-decoration='paper'] .quote-start.quote-end {
-  transition: background-color 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+  transition:
+    background-color 0.3s ease,
+    box-shadow 0.3s ease,
+    border-color 0.3s ease;
 }
 [data-decoration='paper'] .quote-start.quote-end:hover {
   border-color: var(--ornament-main);
@@ -1158,7 +1185,11 @@ kbd {
   box-shadow: 0 8px 20px color-mix(in srgb, var(--ornament-main) 12%, transparent);
 }
 [data-decoration='paper'][data-tone='dark'] .quote-start.quote-end:hover {
-  background-color: color-mix(in srgb, var(--palette-hover-background-color, var(--ornament-main)) 5%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--palette-hover-background-color, var(--ornament-main)) 5%,
+    transparent
+  );
   box-shadow: 0 0 15px color-mix(in srgb, var(--ornament-main) 20%, transparent);
 }
 [data-decoration='paper'][data-tone] .quote-start:hover::after {
@@ -1205,7 +1236,10 @@ kbd {
   color: color-mix(in srgb, var(--writing-accent, var(--body)) 72%, var(--body));
 }
 :is(.journal:not(.source), .type-preview) .Strikethrough {
-  color: var(--palette-strikethrough-color, color-mix(in srgb, var(--body) 74%, var(--writing-paper, var(--canvas))));
+  color: var(
+    --palette-strikethrough-color,
+    color-mix(in srgb, var(--body) 74%, var(--writing-paper, var(--canvas)))
+  );
   text-decoration: line-through solid;
   text-decoration-color: color-mix(in srgb, var(--writing-accent, currentColor) 55%, currentColor);
   text-decoration-thickness: max(1px, 0.065em);
@@ -1548,7 +1582,8 @@ kbd {
   appearance: none;
   display: inline-grid;
   place-items: center;
-  border: 1.5px solid var(--palette-checkbox-border-unchecked, color-mix(in srgb, var(--muted) 68%, var(--border)));
+  border: 1.5px solid
+    var(--palette-checkbox-border-unchecked, color-mix(in srgb, var(--muted) 68%, var(--border)));
   background: var(--palette-checkbox-bg-unchecked, var(--canvas));
   border-radius: 4px;
   transition:
@@ -3894,7 +3929,7 @@ input::placeholder {
   border-radius: 6px;
 }
 .journal.structured .cm-editor .cm-scroller {
-  font: calc(14px * var(--scale))/1.85 var(--mono);
+  font: calc(14px * var(--scale)) / 1.85 var(--mono);
 }
 .workspace .journal.structured .cm-content {
   flex: 1 0 auto;
@@ -4145,8 +4180,14 @@ input::placeholder {
   border-radius: 50%;
   background: var(--accent);
 }
-.status .save-status { color: var(--sub); }
-.no-project > button kbd { margin-left: 10px; font-size: 12px; color: inherit; }
+.status .save-status {
+  color: var(--sub);
+}
+.no-project > button kbd {
+  margin-left: 10px;
+  font-size: 12px;
+  color: inherit;
+}
 .recent-projects {
   width: min(320px, 100%);
   padding-top: 20px;
@@ -4167,7 +4208,22 @@ input::placeholder {
   color: var(--ink);
   background: transparent;
 }
-.recent-projects button:enabled:hover { color: var(--purple); background: var(--selected); }
-.recent-projects button svg { flex: none; color: var(--purple); }
-.recent-projects span, .recent-projects small { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-.recent-projects small { color: var(--sub); margin-left: auto; max-width: 40%; }
+.recent-projects button:enabled:hover {
+  color: var(--purple);
+  background: var(--selected);
+}
+.recent-projects button svg {
+  flex: none;
+  color: var(--purple);
+}
+.recent-projects span,
+.recent-projects small {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.recent-projects small {
+  color: var(--sub);
+  margin-left: auto;
+  max-width: 40%;
+}

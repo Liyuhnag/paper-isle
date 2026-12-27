@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": { "correctness": "error" },
+  "rules": {
+    "no-debugger": "error",
+    "no-undef": "error"
+  },
+  "overrides": [
+    {
+      "files": ["src/**/*.{js,jsx}", "src-tauri/examples/*.js"],
+      "env": { "browser": true },
+      "globals": { "__DESKTOP__": "readonly" }
+    },
+    {
+      "files": ["scripts/**/*.mjs", "desktop/**/*.mjs"],
+      "env": { "browser": true, "node": true }
+    }
+  ]
+}

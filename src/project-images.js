@@ -40,6 +40,7 @@ function filename(file, clipboard) {
   let base = file.name
     .replace(imageExtension, '')
     .normalize('NFC')
+    // oxlint-disable-next-line no-control-regex -- Strip ASCII controls from filenames.
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-')
     .trim()
     .replace(/^\.+|[. ]+$/g, '')

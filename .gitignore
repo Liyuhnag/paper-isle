@@ -1,24 +1,47 @@
-# Dependencies and generated output
+# Node, generated previews and macOS bundles
 node_modules/
 /dist/
 /release/
 /index.html
 /index.html.*.tmp
+/artifacts/
+
+# Rust and Tauri (keep Cargo.lock and the application icons)
 /src-tauri/target/
 /src-tauri/gen/
+
+# Tests, caches and logs
+coverage/
+playwright-report/
+test-results/
+.cache/
+*.log
 
 # Local configuration and signing material
 .env
 .env.*
 !.env.example
+!.env.*.example
 *.p8
 *.p12
+*.pfx
 *.pem
 *.key
 *.mobileprovision
 
-# Local editor data and system files
+# Local agent instructions
+agent.md
+AGENT.md
+agents.md
+AGENTS.md
+
+# Local editor data, IDE settings and system files
 .paper-isle-trash/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.example.json
+*.swp
+*.swo
 .DS_Store
 ._*
-*.log

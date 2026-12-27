@@ -54,7 +54,7 @@ function makeProject(
   }
   storage ||= defaults
   const managed = new Set([imageFolder, storage.folder])
-  for (const path of [...images.keys()]) {
+  for (const path of images.keys()) {
     const folder = parentOf(path)
     if (managed.has(folder) || /^image-\d{8}-\d{6}-[0-9a-f]{8}/i.test(leafOf(path)))
       for (const part of parents(folder)) if (!folders.includes(part)) folders.push(part)
