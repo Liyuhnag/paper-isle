@@ -126,7 +126,7 @@ try {
   assert.equal(await contents(), sample.replace('2.4 km', '3.1 km'))
   await press('ControlOrMeta+z')
   assert.equal(await activeCell.textContent(), '2.4 km')
-  await press('ControlOrMeta+Shift+z')
+  await press('ControlOrMeta+Shift+KeyZ')
   assert.equal(await activeCell.textContent(), '3.1 km')
   await headings.first().click()
   await table.waitFor()

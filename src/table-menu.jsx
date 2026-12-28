@@ -1,7 +1,8 @@
 import { useLayoutEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { Table2 } from 'lucide-react'
-import { Menu } from './controls'
+import { AlignLeft, AlignCenter, AlignRight, ArrowDownAZ, ArrowUpZA, Table2, Download } from 'lucide-react'
+import { EditorPopup } from './editor-popup'
+import { desktop } from './desktop'
+import { stem } from './formats'
 import { changeTable } from './table'
 
 const actions = [
@@ -46,7 +47,32 @@ function ActionIcon({ action }) {
   )
 }
 
-export function TableMenu({ view, anchor, close }) {
+async function exportTable(table, filename, notify) {
+  function field(cell) {
+    let text = cell.textContent
+    // Treat formulas as text when the CSV is opened in a spreadsheet.
+    if (/^\s*[=+@-]/.test(text) && !/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(text.trim())) text = "'" + text
+    return '"' + text.replaceAll('"', '""') + '"'
+  }
+  const content = Array.from(table.rows, (row) => Array.from(row.cells, field).join(',')).join('\r\n')
+  const csv = new Blob(['\ufeff', content, '\r\n'], { type: 'text/csv;charset=utf-8' })
+  const name = stem(filename) + '.csv'
+  if (desktop) {
+    try {
+      if (await desktop.exportFile(name, csv)) notify('表格已导出')
+    } catch (e) {
+      notify(String(e))
+    }
+  } else {
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(csv)
+    link.download = name
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 5000)
+  }
+}
+
+export function TableMenu({ view, anchor, close, notify, doc }) {
   const [preview, setPreview] = useState('')
   const { cell } = anchor
   const row = cell.parentNode
@@ -59,18 +85,7 @@ export function TableMenu({ view, anchor, close }) {
   }
   useLayoutEffect(() => {
     cell.classList.add('menu-target')
-    // A scroll bringing the cell into view can be delivered after the context menu opens.
-    const wrap = table.parentNode
-    const left = wrap.scrollLeft
-    const top = view.scrollDOM.scrollTop
-    const dismissIfMoved = () => {
-      if (wrap.scrollLeft !== left || view.scrollDOM.scrollTop !== top) close()
-    }
-    view.scrollDOM.addEventListener('scroll', dismissIfMoved, true)
-    return () => {
-      cell.classList.remove('menu-target')
-      view.scrollDOM.removeEventListener('scroll', dismissIfMoved, true)
-    }
+    return () => cell.classList.remove('menu-target')
   }, [cell, view])
   useLayoutEffect(() => {
     if (!preview) return
@@ -82,38 +97,53 @@ export function TableMenu({ view, anchor, close }) {
       for (const item of cells) delete item.dataset.preview
     }
   }, [preview, cell])
-  return createPortal(
-    <Menu className="context-menu table-menu" label="表格操作" anchor={anchor} close={close}>
-      <div className="context-menu-heading">
-        <Table2 size={16} />
-        <span>
-          {header ? '表头' : '第 ' + (row.rowIndex + 1) + ' 行'} · 第 {cell.cellIndex + 1} 列
-        </span>
-      </div>
-      {actions.map(([action, label], i) => (
-        <div key={action}>
-          {i > 0 && i % 2 === 0 && <div className="menu-rule" />}
-          <button
-            role="menuitem"
-            className={action.startsWith('delete') ? 'danger' : ''}
-            disabled={!!disabled[action]}
-            title={disabled[action] || undefined}
-            onPointerEnter={() => setPreview(disabled[action] ? '' : action)}
-            onPointerLeave={() => setPreview('')}
-            onFocus={(e) => {
-              if (e.currentTarget.matches(':focus-visible')) setPreview(action)
-            }}
-            onClick={() => {
-              close()
-              changeTable(view, cell, action)
-            }}
-          >
-            <ActionIcon action={action} />
-            {label}
-          </button>
-        </div>
-      ))}
-    </Menu>,
-    cell.closest('.workspace'),
+  const change = (id, label, icon, selected) => ({
+    id,
+    label,
+    icon,
+    selected,
+    disabled: disabled[id],
+    tone: id.startsWith('delete') ? 'danger' : '',
+    run: () => changeTable(view, cell, id),
+  })
+  const entries = actions.map(([id, label]) => change(id, label, () => <ActionIcon action={id} />))
+  const items = [
+    ...entries.slice(0, 2),
+    null,
+    ...entries.slice(2, 4),
+    null,
+    {
+      label: '列对齐',
+      icon: AlignLeft,
+      items: [
+        change('align-left', '左对齐', AlignLeft, cell.style.textAlign === 'left'),
+        change('align-center', '居中对齐', AlignCenter, cell.style.textAlign === 'center'),
+        change('align-right', '右对齐', AlignRight, cell.style.textAlign === 'right'),
+      ],
+    },
+    {
+      label: '按此列排序',
+      icon: ArrowDownAZ,
+      disabled: table.rows.length < 3,
+      items: [change('ascending', '升序', ArrowDownAZ), change('descending', '降序', ArrowUpZA)],
+    },
+    { label: '导出 CSV', icon: Download, run: () => exportTable(table, doc.filename, notify) },
+    null,
+    ...entries.slice(4),
+  ]
+  return (
+    <EditorPopup
+      anchor={anchor}
+      view={view}
+      className="table-menu"
+      title="表格操作"
+      heading={
+        (header ? '表头' : '第 ' + (row.rowIndex + 1) + ' 行') + ' · 第 ' + (cell.cellIndex + 1) + ' 列'
+      }
+      icon={Table2}
+      close={close}
+      items={items}
+      preview={setPreview}
+    />
   )
 }

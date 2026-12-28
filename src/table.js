@@ -5,7 +5,7 @@ import { addHandles, applyWidths, columnWidthEffects, removeHandles } from './ta
 import { hasCodePadding } from './inline-code'
 
 // Let the Markdown parser distinguish separators from escaped pipes and empty cells.
-function cellsIn(row, width) {
+export function cellsIn(row, width) {
   const cells = []
   let start = row.from
   let value = null
@@ -144,7 +144,25 @@ export function changeTable(view, cell, action) {
   const raw = (part) => source.slice(part.from - base, part.to - base)
   let changes
   let effects
-  if (action === 'above' || action === 'below' || action === 'deleteRow') {
+  if (action.startsWith('align-')) {
+    let index = 0
+    const markers = { 'align-left': ':---', 'align-center': ':---:', 'align-right': '---:' }
+    const insert = raw(delimiter).replace(/:?-+:?/g, (part) => (index++ === column ? markers[action] : part))
+    changes = { from: at(delimiter.from), to: at(delimiter.to), insert }
+  } else if (action === 'ascending' || action === 'descending') {
+    const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
+    const rows = cell.closest('table').rows
+    const sorted = body.map((part, i) => ({
+      text: raw(part),
+      value: rows[i + 1].cells[column].textContent.trim(),
+      index: i + 1,
+    }))
+    const direction = action === 'ascending' ? 1 : -1
+    sorted.sort((a, b) => direction * collator.compare(a.value, b.value))
+    // Move the complete source row, retaining escapes, inline markup and spacing.
+    changes = body.map((part, i) => ({ from: at(part.from), to: at(part.to), insert: sorted[i].text }))
+    if (row) location.row = sorted.findIndex((item) => item.index === row) + 1
+  } else if (action === 'above' || action === 'below' || action === 'deleteRow') {
     const index = action === 'below' ? row + 1 : row
     if (!index) return
     const previous = index === 1 ? delimiter : body[index - 2]
@@ -273,7 +291,7 @@ function editableCell(view, wrap, cell) {
   }
 }
 
-function alignment(marker) {
+export function alignment(marker) {
   if (!marker.endsWith(':')) return 'left'
   return marker.startsWith(':') ? 'center' : 'right'
 }

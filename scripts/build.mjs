@@ -27,6 +27,7 @@ const result = await build({
 const css =
   (await readFile('src/style.css', 'utf8')) +
   '\n' +
+  (desktop ? (await readFile('src/agent-options.css', 'utf8')) + '\n' : '') +
   (await readFile('src/markdown.css', 'utf8')) +
   '\n' +
   (await readFile('src/palette.css', 'utf8')) +

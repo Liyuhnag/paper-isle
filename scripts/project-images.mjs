@@ -291,12 +291,15 @@ try {
     () => document.querySelector('.cm-content').innerText.match(/cdn\.example\.com/g)?.length === 3,
   )
   await editor.focus()
+  const afterUpload = await text()
   await press('ControlOrMeta+z')
   assert.equal(await text(), beforeUndoTest)
-  await press('ControlOrMeta+Shift+z')
-  assert.equal((await text()).match(/cdn\.example\.com/g).length, 3)
-  // Switching a provider and reopening the same note cannot migrate old objects.
+  // KeyZ lets Shift produce "Z". A literal "z" triggers another undo on Linux.
+  await press('ControlOrMeta+Shift+KeyZ')
   const beforeSwitch = await text()
+  assert.equal(beforeSwitch, afterUpload)
+  assert.equal(beforeSwitch.match(/cdn\.example\.com/g).length, 3)
+  // Switching a provider and reopening the same note cannot migrate old objects.
   const writeCount = writes.length
   await button('设置').click()
   await button('图片存储').click()

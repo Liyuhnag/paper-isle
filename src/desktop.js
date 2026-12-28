@@ -1,6 +1,6 @@
 // The desktop build talks only to the app's own Tauri commands. The HTML preview
 // has no filesystem access and keeps its existing in-memory project adapter.
-import { invoke } from '@tauri-apps/api/core'
+import { Channel, invoke } from '@tauri-apps/api/core'
 import { fileType, stem } from './formats'
 
 function base64(bytes) {
@@ -11,16 +11,21 @@ function base64(bytes) {
 }
 
 export function dirty(file) {
-  return file?.savedText !== undefined && file.text !== file.savedText
+  return !!file?.conflict || (file?.savedText !== undefined && file.text !== file.savedText)
 }
 
 function imageURL(id, path) {
   return 'isleimg://localhost/' + id + '/' + path.split('/').map(encodeURIComponent).join('/')
 }
 
-async function openProject(recent) {
-  const snapshot = await invoke('open_project', { recent })
+async function openProject(recent, onChange) {
+  const changes = new Channel(onChange)
+  const snapshot = await invoke('open_project', { recent, changes })
   if (!snapshot) return null
+  return projectSnapshot(snapshot)
+}
+
+function projectSnapshot(snapshot) {
   const { id, images, notes } = snapshot
   const readme = ({ path }) => fileType(path) === 'markdown' && stem(path).toLowerCase() === 'readme'
   notes.sort(
@@ -31,9 +36,15 @@ async function openProject(recent) {
   return {
     ...snapshot,
     nativeId: id,
-    images: new Map(images.map((path) => [path, imageURL(id, path)])),
+    images: new Map(
+      images.map((path) => {
+        const version = snapshot.imageVersions?.[path]
+        return [path, imageURL(id, path) + (version ? '?v=' + encodeURIComponent(version) : '')]
+      }),
+    ),
     notes: notes.map(({ path, raw, version }) => ({
       version,
+      path,
       folder: path.slice(0, Math.max(0, path.lastIndexOf('/'))),
       filename: path.split('/').at(-1),
       text: raw.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n'),
@@ -51,6 +62,28 @@ export const desktop =
   typeof __DESKTOP__ !== 'undefined' && __DESKTOP__
     ? {
         openProject,
+        copyText: (text) => invoke('copy_content', { content: { text } }),
+        copyPng: async (blob) =>
+          invoke('copy_content', { content: { png: base64(new Uint8Array(await blob.arrayBuffer())) } }),
+        paste: async (images) => {
+          const value = await invoke('paste_content', { images })
+          if (value.png)
+            return new File([Uint8Array.from(atob(value.png), (c) => c.charCodeAt(0))], 'clipboard.png', {
+              type: 'image/png',
+            })
+          return value.text
+        },
+        agents: () => invoke('local_agents'),
+        agentModels: (provider) => invoke('agent_models', { provider }),
+        answerAgent: (job, approval, allow) => invoke('answer_agent', { job, approval, allow }),
+        refresh: async (id, versions) => projectSnapshot(await invoke('refresh_project', { id, versions })),
+        chooseAgent: (provider, reset = false) => invoke('choose_agent', { provider, reset }),
+        runAgent: (request, receive) => {
+          const stream = new Channel()
+          stream.onmessage = receive
+          return invoke('run_agent', { request, stream })
+        },
+        stopAgent: (job) => invoke('stop_agent', { job }),
         imageURL,
         recent: () => invoke('recent_projects'),
         close: (id) => invoke('close_project', { id }),
@@ -58,6 +91,7 @@ export const desktop =
         exportFile: async (name, blob) =>
           invoke('export_file', { name, bytes: base64(new Uint8Array(await blob.arrayBuffer())) }),
         external: (url) => invoke('open_external', { url }),
+        revealImage: (id, path) => invoke('reveal_image', { id, path }),
         dirty: (dirty) => invoke('set_dirty', { dirty }),
       }
     : null

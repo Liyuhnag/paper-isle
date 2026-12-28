@@ -18,6 +18,7 @@ import {
 import { Menu } from './controls'
 import { importTheme } from './themes'
 import { ShortcutSettings } from './shortcut-settings'
+import { AgentSettings } from './agent-options'
 import { ImageSettings } from './image-settings'
 import { PaletteEditor } from './palette-editor'
 
@@ -251,6 +252,7 @@ function TypographyControls({ typography, openPalette }) {
 }
 
 export function SettingsPage({
+  agents,
   project,
   saveStorage,
   typography,
@@ -284,6 +286,7 @@ export function SettingsPage({
       }
     }
     setStorageVersion((v) => v + 1)
+    if (desktop) agents.reset()
     shortcuts.reset()
     typography.reset()
     setDark(false)
@@ -337,6 +340,7 @@ export function SettingsPage({
               localDefault &&
               typography.isDefault &&
               shortcuts.isDefault &&
+              (!desktop || agents.isDefault) &&
               !dark &&
               scale === 1 &&
               layout === 'A'
@@ -402,6 +406,7 @@ export function SettingsPage({
               expanded={navigation.expanded}
               onExpand={(kind) => (kind ? navigation.jump(kind) : navigation.setExpanded(''))}
             />
+            {desktop && <AgentSettings prefs={agents} />}
             <ImageSettings key={storageVersion} project={project} save={saveStorage} />
             <section aria-labelledby="settings-layout">
               <div className="layout-heading">

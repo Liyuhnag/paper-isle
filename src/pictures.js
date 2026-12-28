@@ -19,13 +19,18 @@ export function pictureSource(config, href) {
   if (config.remoteBase && href.startsWith(config.remoteBase + '/')) return href
 }
 
+export function pictureWidth(doc, end) {
+  const marker = /^<!--paper-isle:width=(25|50|75|100)%-->/.exec(doc.sliceString(end, end + 32))
+  return { width: marker ? Number(marker[1]) : null, to: end + (marker?.[0].length || 0) }
+}
+
 export class Picture extends WidgetType {
-  constructor(file, alt, href, title, block) {
+  constructor(file, alt, href, title, block, width) {
     super()
-    Object.assign(this, { file, alt, href, title, block })
+    Object.assign(this, { file, alt, href, title, block, width })
   }
   eq(other) {
-    return ['file', 'alt', 'href', 'title', 'block'].every((k) => this[k] === other[k])
+    return ['file', 'alt', 'href', 'title', 'block', 'width'].every((k) => this[k] === other[k])
   }
   toDOM(view) {
     const wrap = document.createElement('span')
@@ -60,10 +65,19 @@ export class Picture extends WidgetType {
     const zoom = document.createElement('button')
     zoom.type = 'button'
     zoom.className = 'picture-zoom'
+    if (this.width) {
+      if (this.block) zoom.style.width = this.width + '%'
+      else {
+        wrap.style.width = this.width + '%'
+        zoom.style.width = '100%'
+      }
+      zoom.style.maxWidth = '100%'
+    }
     zoom.title = '放大查看'
     zoom.setAttribute('aria-label', '放大查看图片' + (caption ? '，' + caption : ''))
     const image = new Image()
     image.alt = this.alt
+    if (this.width) image.style.width = '100%'
     image.dataset.filename =
       projectPath(view.state.facet(media).folder, this.href)?.split('/').pop() || this.file.name
     image.referrerPolicy = 'no-referrer'
@@ -95,8 +109,8 @@ export class Picture extends WidgetType {
 export function insertPictures(view, range, items) {
   const { from, to } = range
   const doc = view.state.doc
-  const before = from > doc.lineAt(from).from ? '\n\n' : ''
-  const after = to < doc.lineAt(to).to ? '\n\n' : '\n'
+  const before = !range.replaceImage && from > doc.lineAt(from).from ? '\n\n' : ''
+  const after = range.replaceImage ? '' : to < doc.lineAt(to).to ? '\n\n' : '\n'
   const tags = items.map(({ path, caption }) => {
     const label = caption.replace(/[\r\n]+/g, ' ').replace(/[\\[\]]/g, '\\$&')
     const target = path
@@ -110,7 +124,10 @@ export function insertPictures(view, range, items) {
   const insert = before + tags.join('\n\n') + after
   view.dispatch({
     changes: { from, to, insert },
-    selection: { anchor: from + insert.length },
+    selection: {
+      anchor:
+        from + insert.length + (range.replaceImage && to < doc.length && doc.lineAt(to).to === to ? 1 : 0),
+    },
     annotations: isolateHistory.of('full'),
     scrollIntoView: true,
     userEvent: 'input.image',

@@ -25,7 +25,7 @@ concurrency:
 jobs:
   editor:
     name: Editor and storage tests
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,12 +43,13 @@ jobs:
       - run: npm ci
       - run: npm --prefix desktop ci
       - run: npm --prefix desktop test
-      - run: npx playwright install chromium
+      - run: npx playwright install --with-deps chromium
       - run: npm test
 
   desktop:
     name: macOS · Apple Silicon
-    runs-on: macos-26
+    # Restrict the fallback to a hosted Mac. The release target stays arm64.
+    runs-on: ${{ vars.PAPER_ISLE_MACOS_INTEL == 'true' && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 40
     env:
       MACOSX_DEPLOYMENT_TARGET: '13.0'
@@ -72,7 +73,7 @@ jobs:
       - name: Install Rust stable
         id: rust
         run: |
-          rustup toolchain install stable --profile minimal --component rustfmt
+          rustup toolchain install stable --profile minimal --component rustfmt --target aarch64-apple-darwin
           rustup default stable
           echo "version=$(rustc -V | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -81,7 +82,8 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             src-tauri/target/release
-          key: macos-26-arm64-${{ steps.rust.outputs.version }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+            src-tauri/target/aarch64-apple-darwin/release
+          key: macos-26-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('src-tauri/Cargo.lock') }}
       - name: Stamp build manifests
         if: steps.version.outputs.tag != ''
         env:
@@ -97,15 +99,25 @@ jobs:
           grep -q 'WebKit smoke test: .*SMOKE_OK' "$RUNNER_TEMP/smoke.log"
         shell: bash
         timeout-minutes: 25
-      - run: npm run desktop:package
+      - name: Package for Apple Silicon
+        shell: bash
+        run: |
+          if [[ "$RUNNER_ARCH" == X64 ]]; then
+            npm run desktop:build -- --target aarch64-apple-darwin
+            node scripts/package-macos.mjs aarch64-apple-darwin
+          else
+            npm run desktop:package
+          fi
       - name: Check app signature, architecture and version
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
-          app="release/纸屿.app"
+          unzip -tq release/纸屿-macOS-arm64.zip
+          extract=$(mktemp -d "$RUNNER_TEMP/paper-isle.XXXXXX")
+          ditto -x -k release/纸屿-macOS-arm64.zip "$extract"
+          app="$extract/纸屿.app"
           codesign --verify --deep --strict "$app"
           lipo "$app/Contents/MacOS/paper-isle" -verify_arch arm64
-          unzip -tq release/纸屿-macOS-arm64.zip
           if [[ -n "$TAG" ]]; then
             test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "${TAG#v}"
             mkdir -p artifacts

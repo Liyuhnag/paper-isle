@@ -44,5 +44,13 @@ else
     --notes "适用于 Apple Silicon Mac，要求 macOS 13 或更高版本。下载 ZIP 后解压，将「纸屿.app」拖到「应用程序」。当前使用临时签名，尚未进行 Apple 公证。校验文件与安装包一同提供。"
 fi
 gh release upload "$TAG" "artifacts/$archive" "artifacts/$archive.sha256" --clobber
-gh release edit "$TAG" --draft=false --latest
+notes="docs/releases/$TAG.md"
+if [[ -f "$notes" ]]; then
+  # Set the approved copy even when resuming a partially uploaded draft.
+  title=$(head -n 1 "$notes")
+  [[ "$title" == "# 纸屿 $TAG "* ]] || fail 'Unexpected release notes title'
+  tail -n +3 "$notes" | gh release edit "$TAG" --title "${title#\# }" --notes-file - --draft=false --latest
+else
+  gh release edit "$TAG" --draft=false --latest
+fi
 echo "### [纸屿 $TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG)" >> "$GITHUB_STEP_SUMMARY"

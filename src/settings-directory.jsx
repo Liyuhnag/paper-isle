@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   CaseSensitive,
+  Bot,
   Images,
   Code2,
   Languages,
@@ -13,6 +14,7 @@ import {
   Type,
   X,
 } from 'lucide-react'
+import { desktop } from './desktop'
 import { Logo } from './art'
 import { matchesCommand } from './shortcuts'
 import { commandList } from './commands'
@@ -51,7 +53,7 @@ const groups = [
         id: 'ai',
         title: 'AI 提示词',
         icon: Sparkles,
-        aliases: '助手 智能体 agent prompt 简写 快捷方式 触发符 快捷键',
+        aliases: '助手 智能体 prompt 简写 快捷方式 触发符 快捷键' + (desktop ? '' : ' agent'),
       },
       { id: 'pinyin', title: '拼音检索', icon: Languages, aliases: '搜索 首字母 拼音搜索' },
     ],
@@ -59,6 +61,16 @@ const groups = [
   {
     title: '工作区',
     items: [
+      ...(desktop
+        ? [
+            {
+              id: 'agents',
+              title: 'Agent 接入',
+              icon: Bot,
+              aliases: 'Codex Claude Code 模型 权限 思考强度 本地助手 智能体',
+            },
+          ]
+        : []),
       {
         id: 'images',
         title: '图片存储',
@@ -88,7 +100,7 @@ function matchesEntry(item, group, query, prefs) {
 // Render expanded command lists before measuring their position. Keep a clicked
 // destination selected when several of the last entries share the same scroll limit.
 export function useSettingsNavigation(section, shortcutGroup) {
-  const initial = shortcutGroup || (section === 'layout' ? 'layout' : 'mode')
+  const initial = shortcutGroup || (section === 'preferences' ? 'mode' : section)
   const [active, setActive] = useState(initial)
   const [expanded, setExpanded] = useState(shortcutGroup || '')
   const [destination, setDestination] = useState({ id: shortcutGroup || section })

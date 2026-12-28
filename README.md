@@ -6,13 +6,25 @@
 
 **[下载最新版](https://github.com/Liyuhnag/paper-isle/releases/latest)** · [安装说明](#快速开始) · [使用指南](docs/guide.md) · [版本记录](https://github.com/Liyuhnag/paper-isle/releases) · [反馈问题](https://github.com/Liyuhnag/paper-isle/issues)
 
-![纸屿的多项目侧栏、中文即时排版与 Agent 演示面板](docs/images/paper-isle.png)
+![纸屿的多项目侧栏、正文右键菜单和本机 Agent 面板](docs/images/paper-isle.png)
 
-## v0.1.1 首发亮点
+## v0.2.0 · 让 AI 参与文档读写
 
-[2026 年 12 月 26 日发布](https://github.com/Liyuhnag/paper-isle/releases/tag/v0.1.1) · macOS 13 及以上 · Apple Silicon（arm64）
+[完整更新日志](docs/releases/v0.2.0.md) · macOS 13 及以上 · Apple Silicon（arm64）
 
-[下载 v0.1.1 安装包（ZIP，12.2 MiB）](https://github.com/Liyuhnag/paper-isle/releases/download/v0.1.1/Paper-Isle-v0.1.1-macOS-arm64.zip) · [SHA-256 校验文件](https://github.com/Liyuhnag/paper-isle/releases/download/v0.1.1/Paper-Isle-v0.1.1-macOS-arm64.zip.sha256)
+[下载 v0.2.0 安装包（ZIP）](https://github.com/Liyuhnag/paper-isle/releases/download/v0.2.0/Paper-Isle-v0.2.0-macOS-arm64.zip) · [SHA-256 校验文件](https://github.com/Liyuhnag/paper-isle/releases/download/v0.2.0/Paper-Isle-v0.2.0-macOS-arm64.zip.sha256)
+
+### 本机 Agent
+
+在 macOS 桌面版的「设置 → Agent 接入」中启用 **Codex** 或 **Claude Code**，选择默认助手和新对话权限。在右侧 Agent 面板切换模型、思考强度和权限模式。选中文字按 `@`，即可带着选区和位置向助手提问。
+
+选择「自动接受编辑」，助手就能在当前项目里直接修改文件。回到默认的「只读建议」模式，可以先对照原文，采纳后再保存。助手复用本机 CLI 的登录，可能调用云端模型。详见[使用范围与配置](docs/guide.md#本机-agent)。独立 HTML 预览仍使用示例回复。
+
+### 正文右键菜单与项目同步
+
+- 选中文字按 `⌘ J` 询问助手，或打开[正文右键菜单](docs/guide.md#正文右键菜单)润色、翻译、检查逻辑与事实。复制精确引用时附带路径、章节和行号。
+- [自动同步外部改动](docs/guide.md#重新读取项目)，保留有冲突的草稿。按 `⌘ R` 可手动重新读取当前项目。
+- 拖动[三栏分隔线](docs/guide.md#调整三栏宽度)调整宽度，双击恢复默认。栏宽会在本机保存。
 
 ### 中文写作与即时排版
 
@@ -27,23 +39,17 @@
 - 通过大纲跳转章节，鼠标悬停在文档链接上即可预览目标段落。打开 [YAML 和 XML 文件](docs/guide.md#yaml-与-xml)时，大纲会列出键名或元素。
 - 粘贴图片时，纸屿默认将原图保存到项目的 `images/` 目录，并按文档位置生成相对路径。也可按项目配置[对象存储](docs/guide.md#图片存储)。
 
-### Agent 协作预览
-
-选中文字后按 `@`，选择提问、润色或续写。纸屿会把文件路径、所在章节、选区和前后文整理成提示词。点开引用卡即可检查并复制，交给你正在使用的编程助手。
-
-**v0.1.1 的 Agent 面板仅供演示，尚未接入本机的 Codex、Claude Code 或 OpenCode。** 示例回复可以插回原位或替换选区。若原选区已被改写，纸屿会停用替换操作。
-
 ## 快速开始
 
 1. 从 [GitHub Releases](https://github.com/Liyuhnag/paper-isle/releases/latest) 下载文件名以 `macOS-arm64.zip` 结尾的安装包。如需[校验安装包](docs/development.md#校验安装包)，同时下载对应的 `.sha256` 文件。
 2. 解压 ZIP，将「纸屿.app」拖入「应用程序」文件夹。安装版无需 Node.js、Rust 或本地服务器。
 3. 启动纸屿，按 `⌘ O` 选择文件夹。项目根目录有 README 时会优先打开。按 `⌘ N` 新建文档，按 `⌘ S` 保存。
 
-> **首次启动提示**　v0.1.1 使用临时签名，尚未经过 Apple 公证。macOS 可能会提示无法验证开发者。
+> **首次启动提示**　v0.2.0 使用临时签名，尚未经过 Apple 公证。macOS 可能会提示无法验证开发者。
 
 ## 文件保存与已知限制
 
-| 项目 | v0.1.1 说明 |
+| 项目 | v0.2.0 说明 |
 | --- | --- |
 | 文档保存 | 正文手动保存。若其他工具已修改原文件，纸屿会阻止覆盖，可按 `⇧ ⌘ S` 另存副本。 |
 | 文件管理 | 新建、移动和重命名立即生效。删除的笔记移入项目下的 `.paper-isle-trash/`，可撤销。移动或改名后需检查相对链接。 |
@@ -52,7 +58,7 @@
 
 ## 后续计划
 
-- **本地 Agent**　从当前项目调用已安装的编程助手，在文档中逐段审阅、接受或拒绝修改。
+- **批注评审**　从多条批注发起请求，在原文旁逐条审阅修改。
 - **块级编辑**　拖动段落调整结构，选中文字后通过浮动工具栏设置格式。
 - **插件扩展**　开放 `/` 命令、选区菜单和侧栏，让开发者接入排版、发布和项目管理工具。
 

@@ -60,7 +60,7 @@ try {
   assert.equal(await cell(2, 1).textContent(), '')
   await press('ControlOrMeta+z')
   assert.equal(await contents(), original)
-  await press('ControlOrMeta+Shift+z')
+  await press('ControlOrMeta+Shift+KeyZ')
   assert.equal(await rows.count(), 4)
   await open(2, 0)
   await choose('删除行')

@@ -113,8 +113,8 @@ export function targetContext(view, id, file) {
   return { id, kind, label, text, section, before, after, instruction, paragraph, action: range.action }
 }
 
-// The demo and the prompt inspector share this exact request. No network IO.
-export function agentRequest(question, context, reference, file) {
+// Keep the prompt inspector and the actual request in sync.
+export function agentRequest(question, context, reference, file, mode) {
   const type = fileType(file?.filename)
   const source = type && type !== 'markdown'
   const summary =
@@ -122,14 +122,19 @@ export function agentRequest(question, context, reference, file) {
     /总结|概括|摘要|提炼/.test(question) ||
     (source && /文件结构|检查.*格式/.test(question))
   const wholeNote = summary && context && !context.text
-  const append =
-    !!context?.text && (context.action === 'continue' || /续写|继续写|接着写|往下写/.test(question))
+  const append = mode
+    ? mode === 'append'
+    : !!context?.text && (context.action === 'continue' || /续写|继续写|接着写|往下写/.test(question))
   const body = context ? context.text || (wholeNote ? reference : context.before + context.after) : reference
   const prompt = [
     question.trim(),
     !context && file ? '项目「' + file.project + '」中的文稿「' + file.path + '」。' : '',
     source ? '文件格式为 ' + formats[type].name + '。如需改动，保留缩进和原有结构，仅返回所需源码。' : '',
-    append ? '请紧接选区末尾续写，仅返回新增内容，保留选区原文。' : '',
+    mode === 'replace'
+      ? '只返回可直接替换原文的内容，保留原有格式，不附解释或额外的代码围栏。'
+      : append
+        ? '请在指定位置或引用末尾续写，仅返回新增内容，保留原文，不附解释。'
+        : '',
     context?.instruction,
     wholeNote
       ? (source ? '文件全文\n' : '用于总结的全文\n') + reference

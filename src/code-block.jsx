@@ -44,7 +44,7 @@ const languages = [
   { id: 'c', title: 'C', language: cppLanguage },
 ]
 
-function languageFor(tag) {
+export function languageFor(tag) {
   const key = tag.toLowerCase()
   return languages.find((entry) => entry.id === key || entry.aliases?.includes(key))
 }
@@ -92,7 +92,7 @@ export const codeHighlighting = syntaxHighlighting(
 )
 
 // Resolve from the current document, since a header survives edits above and inside its block.
-function fenceAt(state, pos) {
+export function fenceAt(state, pos) {
   const { doc } = state
   let node = syntaxTree(state).resolve(pos, -1)
   while (node && node.name !== 'FencedCode') node = node.parent
@@ -110,7 +110,7 @@ function headerBlock(view, host) {
   return fenceAt(view.state, line.to)
 }
 
-function LanguageOptions({ anchor, current, choose, close }) {
+export function LanguageOptions({ anchor, current, choose, close }) {
   const [filter, setFilter] = useState('')
   const query = filter.trim().toLowerCase()
   const options = languages.filter(({ title, id, aliases = [] }) =>
@@ -146,6 +146,41 @@ function LanguageOptions({ anchor, current, choose, close }) {
   )
 }
 
+export function toggleCode(view, block, folded) {
+  if (!block?.last) return
+  const { first, last, start } = block
+  const { from, to } = view.state.selection.main
+  const inside = from < last.to && to > first.from
+  view.dispatch({
+    effects: toggleFold.of(start.from),
+    selection: !folded && inside ? { anchor: last.to } : undefined,
+  })
+}
+
+export function setCodeLanguage(view, block, entry) {
+  const tag = block?.info ? view.state.sliceDoc(block.info.from, block.info.to).split(/\s/, 1)[0] : ''
+  const current = languageFor(tag)
+  const folded = block && view.state.field(codeFolds).has(block.start.from)
+  if (!block?.last || current === entry) return
+  const { start, info, first, last } = block
+  const from = info?.from ?? start.to
+  const to = from + tag.length
+  // Keep any filename, highlight ranges, and the author's original fence.
+  const insert = entry.id || (info && info.to > to ? 'text' : '')
+  const selection = view.state.selection.main
+  const inside = selection.from > first.to && selection.to < last.from
+  view.dispatch({
+    changes: { from, to, insert },
+    selection:
+      folded || inside || last.from === first.to + 1
+        ? undefined
+        : { anchor: first.to + 1 + insert.length - (to - from) },
+    annotations: isolateHistory.of('full'),
+    userEvent: 'input.codeLanguage',
+  })
+  if (!folded && last.from > first.to + 1) view.focus()
+}
+
 function Header({ view, host, tag, foldedLines }) {
   const [menu, setMenu] = useState(null)
   const [status, setStatus] = useState('')
@@ -155,15 +190,7 @@ function Header({ view, host, tag, foldedLines }) {
   const folded = foldedLines !== null
   const foldLabel = folded ? '展开代码块' : '折叠代码块'
   function toggle() {
-    const block = headerBlock(view, host)
-    if (!block?.last) return
-    const { first, last, start } = block
-    const { from, to } = view.state.selection.main
-    const inside = from < last.to && to > first.from
-    view.dispatch({
-      effects: toggleFold.of(start.from),
-      selection: !folded && inside ? { anchor: last.to } : undefined,
-    })
+    toggleCode(view, headerBlock(view, host), folded)
   }
   useEffect(() => () => clearTimeout(timer.current), [])
   useEffect(() => {
@@ -174,25 +201,7 @@ function Header({ view, host, tag, foldedLines }) {
   }, [view, menu])
   function choose(entry) {
     setMenu(null)
-    const block = headerBlock(view, host)
-    if (!block?.last || current === entry) return
-    const { start, info, first, last } = block
-    const from = info?.from ?? start.to
-    const to = from + tag.length
-    // Keep any filename, highlight ranges, and the author's original fence.
-    const insert = entry.id || (info && info.to > to ? 'text' : '')
-    const selection = view.state.selection.main
-    const inside = selection.from > first.to && selection.to < last.from
-    view.dispatch({
-      changes: { from, to, insert },
-      selection:
-        folded || inside || last.from === first.to + 1
-          ? undefined
-          : { anchor: first.to + 1 + insert.length - (to - from) },
-      annotations: isolateHistory.of('full'),
-      userEvent: 'input.codeLanguage',
-    })
-    if (!folded && last.from > first.to + 1) view.focus()
+    setCodeLanguage(view, headerBlock(view, host), entry)
   }
   async function copy() {
     const block = headerBlock(view, host)

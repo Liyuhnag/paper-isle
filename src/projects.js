@@ -1,5 +1,6 @@
-import { useState, useRef } from 'react'
-import { desktop } from './desktop'
+import { useState, useRef, useCallback, useLayoutEffect } from 'react'
+import { flushSync } from 'react-dom'
+import { desktop, dirty } from './desktop'
 import { isLocalImage, imageFolder, imageLink, imageType } from './project-images'
 import { defaults, validateStorage } from './image-preferences'
 import { uploadEdit } from './upload-result'
@@ -54,7 +55,7 @@ function makeProject(
   }
   storage ||= defaults
   const managed = new Set([imageFolder, storage.folder])
-  for (const path of [...images.keys()]) {
+  for (const path of images.keys()) {
     const folder = parentOf(path)
     if (managed.has(folder) || /^image-\d{8}-\d{6}-[0-9a-f]{8}/i.test(leafOf(path)))
       for (const part of parents(folder)) if (!folders.includes(part)) folders.push(part)
@@ -66,6 +67,7 @@ function makeProject(
   }
   return {
     id: nextProjectId++,
+    agentChats: nativeId ? new Map() : null,
     nativeId,
     preferenceKey,
     name,
@@ -202,10 +204,198 @@ function withoutNote(p, noteId) {
   return { ...p, files, trail, pointer, current: trail[pointer] }
 }
 
+function loadDisk(file, note) {
+  return {
+    ...file,
+    ...note,
+    savedText: note.text,
+    conflict: null,
+    diskRevision: (file.diskRevision || 0) + 1,
+  }
+}
+
+function mergeSnapshot(project, snapshot, versions) {
+  const incoming = new Map(snapshot.notes.map((note) => [note.path, note]))
+  const removed = new Set(snapshot.removed)
+  const moved = new Map(Object.entries(snapshot.moved || {}))
+  const unavailable = new Set(snapshot.unavailable)
+  const skipped = (path) => unavailable.size && parents(path).some((parent) => unavailable.has(parent))
+  const files = []
+  const previous = project.files.find((file) => file.id === project.current)
+  for (const original of project.files) {
+    let file = original
+    const to = moved.get(file.path)
+    if (removed.has(file.path) && incoming.has(to) && !(to in versions)) {
+      file = { ...file, path: to, folder: parentOf(to), filename: leafOf(to) }
+    }
+    const note = incoming.get(file.path)
+    incoming.delete(file.path)
+    if (original.version !== versions[original.path]) {
+      files.push(original)
+    } else if (removed.has(file.path)) {
+      const chat = project.agentChats.get(file.id)?.snapshot()
+      if (dirty(file) || chat?.busy || chat?.question) {
+        files.push({ ...file, conflict: { removed: true } })
+      }
+    } else if (!note || note.version === file.version) {
+      // A move alone does not invalidate an unsaved draft, selection or undo history.
+      files.push(file.conflict && !skipped(file.path) ? { ...file, conflict: null } : file)
+    } else if (file.text !== file.savedText && file.text !== note.text) {
+      files.push({ ...file, conflict: { note } })
+    } else {
+      files.push(loadDisk(file, note))
+    }
+  }
+  for (const note of incoming.values()) {
+    if (!(note.path in versions))
+      files.push({
+        ...documentFile(project.name, note.folder, note.filename, note.text),
+        ...note,
+        savedText: note.text,
+      })
+  }
+
+  const ids = new Set(files.map((file) => file.id))
+  const trail = []
+  let pointer = 0
+  project.trail.forEach((id, index) => {
+    if (!ids.has(id)) return
+    if (trail.at(-1) !== id) trail.push(id)
+    if (index <= project.pointer) pointer = trail.length - 1
+  })
+  const current = ids.has(project.current) ? project.current : (trail[pointer] ?? files[0]?.id)
+  if (current && !trail.length) trail.push(current)
+  const active = files.find((file) => file.id === current)
+
+  // A failed subtree scan says nothing about its children. Everywhere else
+  // use the directory listing as authoritative, including for deleted images.
+  const folders = new Set(snapshot.folders)
+  for (const path of project.folders) if (skipped(path)) folders.add(path)
+  const expanded = new Set()
+  const folderIcons = new Map()
+  for (const path of project.expanded) {
+    const next = moved.get(path) ?? path
+    if (folders.has(next)) expanded.add(next)
+  }
+  for (const [path, icon] of project.folderIcons) {
+    const next = moved.get(path) ?? path
+    if (folders.has(next)) folderIcons.set(next, icon)
+  }
+  if (active && !active.conflict?.removed && active.path !== previous?.path) {
+    for (const path of parents(active.folder)) expanded.add(path)
+  }
+  const images = new Map(snapshot.images)
+  for (const [path, source] of project.images) {
+    if (!images.has(path) && (typeof source !== 'string' || path.startsWith('https://') || skipped(path)))
+      images.set(path, source)
+  }
+  const sameImages =
+    images.size === project.images.size &&
+    [...images].every(([path, value]) => project.images.get(path) === value)
+  if (
+    sameImages &&
+    project.folders.length === folders.size &&
+    project.folders.every((path) => folders.has(path)) &&
+    files.length === project.files.length &&
+    files.every((file, i) => file === project.files[i])
+  )
+    return project
+  return {
+    ...project,
+    files,
+    current,
+    trail,
+    pointer,
+    folders: [...folders],
+    expanded: [...expanded],
+    folderIcons,
+    images: sameImages ? project.images : images,
+  }
+}
+
 export function useProjects() {
   const [projects, setProjects] = useState(() =>
     desktop ? [] : samples.map((s, i) => makeProject(s, i === 0)),
   )
+  const latest = useRef(projects)
+  useLayoutEffect(() => {
+    latest.current = projects
+  }, [projects])
+  // Serialize scans of the same project. Each subsequent scan sees the
+  // versions committed by the previous one, even if two turns finish together.
+  const scans = useRef(new Map())
+  const pendingNotifications = useRef(new Set())
+  const refreshProject = useCallback((nativeId, automatic = false) => {
+    // Allow at most one follow-up notification to wait behind a slow scan.
+    if (automatic && pendingNotifications.current.has(nativeId)) return Promise.resolve([])
+    if (automatic) pendingNotifications.current.add(nativeId)
+    const scan = async () => {
+      if (automatic) pendingNotifications.current.delete(nativeId)
+      const project = latest.current.find((p) => p.nativeId === nativeId)
+      if (!project) return []
+      // A writing Agent requests its own final scan, including on stop and
+      // failure. Do not let an earlier filesystem notification consume its diff.
+      if (
+        automatic &&
+        [...project.agentChats.values()].some((chat) => {
+          const last = chat.snapshot().session.at(-1)
+          return (
+            last &&
+            last.options.permission !== 'review' &&
+            ['running', 'stopping', 'saving'].includes(last.status)
+          )
+        })
+      )
+        return []
+      const versions = Object.fromEntries(project.files.map((f) => [f.path, f.version]))
+      const snapshot = await desktop.refresh(nativeId, versions)
+      const current = latest.current.find((p) => p.nativeId === nativeId)
+      if (!current) return []
+      // Local rename/create/save operations may finish while native IO is
+      // pending. Retry against the new paths instead of applying an old listing.
+      if (
+        current.images !== project.images ||
+        current.folders !== project.folders ||
+        current.files.length !== project.files.length ||
+        current.files.some((file) => file.version !== versions[file.path])
+      )
+        return scan()
+      flushSync(() =>
+        setProjects((all) => {
+          const p = all.find((p) => p.nativeId === nativeId)
+          if (!p) return all
+          const merged = mergeSnapshot(p, snapshot, versions)
+          return merged === p ? all : all.map((item) => (item === p ? merged : item))
+        }),
+      )
+      if (snapshot.removed.length) {
+        const merged = latest.current.find((p) => p.nativeId === nativeId)
+        if (!merged) return []
+        const kept = new Set(merged.files.map((f) => f.id))
+        for (const id of merged.agentChats.keys()) if (!kept.has(id)) merged.agentChats.delete(id)
+      }
+      return [
+        ...snapshot.notes.map((note) => ({ path: note.path, kind: versions[note.path] ? '更新' : '新增' })),
+        ...snapshot.removed.map((path) => ({ path, kind: '删除' })),
+        ...(snapshot.skipped ? [{ kind: '跳过', path: snapshot.skipped + ' 个无法读取的项目条目' }] : []),
+      ]
+    }
+    const previous = scans.current.get(nativeId)
+    const next = previous ? previous.then(scan, scan) : scan()
+    scans.current.set(nativeId, next)
+    const release = () => {
+      if (scans.current.get(nativeId) === next) scans.current.delete(nativeId)
+    }
+    next.then(release, release)
+    return next
+  }, [])
+  function loadDiskCopy(owner, file) {
+    if (!file.conflict?.note) return
+    patch(owner.id, (p) => ({
+      ...p,
+      files: p.files.map((f) => (f.id === file.id ? loadDisk(f, file.conflict.note) : f)),
+    }))
+  }
   const [active, setActive] = useState(() => projects[0]?.id)
   const [closed, setClosed] = useState([])
   const lastClosed = closed.at(-1)
@@ -420,6 +610,10 @@ export function useProjects() {
         destination: destination.nativeId,
         to: path,
       })
+    if (owner.id !== destination.id) {
+      owner.agentChats?.get(note.id)?.stop()
+      owner.agentChats?.delete(note.id)
+    }
     const moved = { ...note, project: destination.name, folder, path }
     const editing = doc?.id === note.id
     setProjects((all) =>
@@ -440,6 +634,8 @@ export function useProjects() {
     const receipt =
       owner.nativeId &&
       (await desktop.edit(owner.nativeId, note.path, { kind: 'trash', version: note.version }))
+    owner.agentChats?.get(note.id)?.stop()
+    owner.agentChats?.delete(note.id)
     patch(owner.id, (p) => withoutNote(p, note.id))
     return receipt
   }
@@ -475,6 +671,8 @@ export function useProjects() {
   }
   return {
     projects,
+    refreshProject,
+    loadDiskCopy,
     project,
     doc,
     visit,

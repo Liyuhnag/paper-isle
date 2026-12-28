@@ -48,7 +48,7 @@ try {
   assert.equal(await layout(), 'fixed')
   await press('ControlOrMeta+z')
   assert.deepEqual(await sizes(), auto)
-  await press('ControlOrMeta+Shift+z')
+  await press('ControlOrMeta+Shift+KeyZ')
   assert.deepEqual(await sizes(), manual)
   await drag(1, -15, true)
   assert.deepEqual(await sizes(), manual)
