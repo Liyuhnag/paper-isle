@@ -83,6 +83,12 @@ cargo test --release --manifest-path src-tauri/Cargo.toml --lib local_cli_write_
 
 正式版本以 `vX.Y.Z` 标签为准。首次发布以项目版本 `0.1.0` 为起点。流水线在构建目录同步 npm、Cargo 和 Tauri 版本，主分支的开发版本保持不变。测试和打包全部通过后，流水线给对应提交打标签、上传 Apple Silicon ZIP 和 SHA-256 校验文件，再公开 Release。
 
+### macOS 构建机排队超时
+
+默认使用 Apple Silicon 构建机。如果 GitHub 提示无法分配 ARM64 构建机且任务没有执行任何步骤，可将仓库 Actions 变量 `PAPER_ISLE_MACOS_INTEL` 设为 `true`，让后续任务改用 `macos-26-intel`。删除该变量即可恢复默认。已经发布的版本不受影响。
+
+备用模式在 Intel Mac 上运行 Rust 和 WebKit 测试，再为 `aarch64-apple-darwin` 交叉编译。两种模式都会解压 ZIP，校验应用签名和 ARM64 架构，发布时还会核对版本号。Intel 构建机无法运行 ARM64 应用，使用备用模式时可在 Apple Silicon Mac 上运行 `npm run desktop:test` 和 `npm run desktop:smoke` 补充验证。
+
 ## 校验安装包
 
 把 ZIP 和同名的 `.sha256` 文件下载到同一目录，在该目录运行以下命令。请把示例中的版本号替换为实际下载的版本号。
