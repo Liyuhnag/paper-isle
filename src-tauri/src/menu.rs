@@ -21,6 +21,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let file = SubmenuBuilder::new(app, "文件")
         .item(&action("new", "新建笔记", "CmdOrCtrl+N")?)
         .item(&action("open", "打开项目…", "CmdOrCtrl+O")?)
+        .item(&action("refresh", "重新读取项目", "CmdOrCtrl+R")?)
         .separator()
         .item(&action("save", "保存", "CmdOrCtrl+S")?)
         .item(&action("copy-file", "另存副本…", "CmdOrCtrl+Shift+S")?)
@@ -54,7 +55,7 @@ pub fn dispatch(app: &AppHandle, event: tauri::menu::MenuEvent) {
         "quit" => {
             let _ = window.close();
         }
-        action @ ("new" | "open" | "save" | "copy-file" | "search" | "settings") => {
+        action @ ("new" | "open" | "refresh" | "save" | "copy-file" | "search" | "settings") => {
             let _ = window.eval(format!(
                 "window.dispatchEvent(new CustomEvent('paper-menu', {{ detail: '{action}' }}))"
             ));

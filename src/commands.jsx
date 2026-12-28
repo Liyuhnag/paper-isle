@@ -64,7 +64,7 @@ const h = [Heading1, Heading2, Heading3, Heading4, Heading5, Heading6].map((icon
   ),
   readings: ['bt' + (i + 1)],
 }))
-const markdownCommands = [
+export const markdownCommands = [
   ...h.slice(0, 3),
   block('无序列表', List, 'ul bullet list', '- '),
   block('有序列表', ListOrdered, 'ol numbered list', '1. '),
@@ -214,7 +214,7 @@ export function commandTrigger(open, type, markdown, ai) {
   ]
 }
 
-function apply(view, range, cmd, ask) {
+export function applyCommand(view, range, cmd, ask) {
   const { doc } = view.state
   const { from, to, manual } = range
   const selected = manual ? doc.sliceString(from, to) : ''
@@ -247,7 +247,13 @@ function apply(view, range, cmd, ask) {
     const last = doc.lineAt(to)
     const raw = doc.sliceString(row.from, from) + selected + doc.sliceString(to, last.to)
     const prefix = /^(?:#{1,6} |[-*+] (?:\[[ xX]\] )?|\d+\. |> )/
-    const replacement = raw
+    const content = range.heading
+      ? raw
+          .replace(/\n {0,3}(?:=+|-+)[ \t]*$/, '')
+          .replace(/^ {0,3}#{1,6}[ \t]+/, '')
+          .replace(/[ \t]+#+[ \t]*$/, '')
+      : raw
+    const replacement = content
       .split('\n')
       .map((line, i) => {
         const mark = cmd.prefix === '1. ' ? i + 1 + '. ' : cmd.prefix
@@ -292,7 +298,7 @@ export function CommandMenu({ type, view, range, close, ask, prefs, settings, pi
   function choose(cmd) {
     close(null)
     if (cmd.picture) picture(range)
-    else apply(view, range, cmd, ask)
+    else applyCommand(view, range, cmd, ask)
   }
   useLayoutEffect(() => {
     const instant = kind === 'ai' ? prefs.aiInstant : prefs.instant

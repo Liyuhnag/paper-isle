@@ -2,9 +2,10 @@ use crate::storage::Profile;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::{self, Write},
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::Mutex,
 };
@@ -16,11 +17,32 @@ pub type Result<T> = std::result::Result<T, String>;
 #[derive(Default)]
 pub struct Projects(pub Mutex<HashMap<String, Project>>);
 
+// Use file identity only for unambiguous moves within this open project.
+// Equal contents alone do not mean two files share a draft or conversation.
+#[derive(Clone, Copy, Eq, PartialEq, Hash)]
+struct Identity(u64, u64, Option<std::time::SystemTime>, bool);
+
+fn identity(meta: &fs::Metadata) -> Identity {
+    Identity(meta.dev(), meta.ino(), meta.created().ok(), meta.is_dir())
+}
+
 pub struct Project {
+    watcher: Option<notify::RecommendedWatcher>,
+    identities: HashMap<String, Identity>,
     pub root: PathBuf,
     pub profile: Profile,
     // Trash paths are chosen by the host. A restore only accepts a receipt issued here.
     pub trash: HashMap<String, PathBuf>,
+}
+
+impl Project {
+    // Atomic saves replace the inode even when the path stays the same.
+    fn written(&mut self, relative: &str, path: &Path, text: &str) -> String {
+        if let Ok(meta) = path.symlink_metadata() {
+            self.identities.insert(relative.into(), identity(&meta));
+        }
+        digest(text.as_bytes())
+    }
 }
 
 #[derive(Serialize)]
@@ -33,6 +55,13 @@ pub struct Snapshot {
     notes: Vec<Note>,
     images: Vec<String>,
     skipped: usize,
+    removed: Vec<String>,
+    moved: HashMap<String, String>,
+    image_versions: HashMap<String, String>,
+    unavailable: HashSet<String>,
+    watching: bool,
+    #[serde(skip)]
+    identities: HashMap<String, Identity>,
     storage: Option<crate::storage::Settings>,
 }
 
@@ -63,7 +92,7 @@ fn extension(path: &Path) -> String {
         .to_ascii_lowercase()
 }
 
-fn document(path: &Path) -> bool {
+pub(crate) fn document(path: &Path) -> bool {
     matches!(
         extension(path).as_str(),
         "md" | "markdown" | "mkd" | "mdown" | "yaml" | "yml" | "xml"
@@ -129,6 +158,46 @@ pub fn resolve(root: &Path, relative: &str, create_parents: bool) -> Result<Path
 }
 
 impl Snapshot {
+    fn skip(&mut self, path: String) {
+        self.skipped += 1;
+        self.unavailable.insert(path);
+    }
+    fn unavailable(&self, path: &str) -> bool {
+        Path::new(path)
+            .ancestors()
+            .any(|p| p.to_str().is_some_and(|p| self.unavailable.contains(p)))
+    }
+    fn record_moves(&mut self, previous: &mut HashMap<String, Identity>) {
+        let mut known = HashMap::new();
+        for (path, id) in previous.iter() {
+            known
+                .entry(id)
+                .and_modify(|v| *v = None)
+                .or_insert(Some(path));
+        }
+        let mut seen = HashSet::new();
+        for (path, id) in &self.identities {
+            if let Some(Some(old)) = known.get(id) {
+                if !seen.insert(id) {
+                    self.moved.remove(*old);
+                } else if !previous.contains_key(path)
+                    && !self.identities.contains_key(*old)
+                    && !self.unavailable(old)
+                {
+                    self.moved.insert((*old).clone(), path.clone());
+                }
+            }
+        }
+        if self.skipped > 0 {
+            for (path, id) in previous.iter() {
+                if self.unavailable(path) {
+                    self.identities.insert(path.clone(), *id);
+                }
+            }
+        }
+        *previous = std::mem::take(&mut self.identities);
+    }
+
     fn collect(&mut self, dir: &Path, prefix: &str, budget: &mut u64) -> Result<()> {
         let mut items = fs::read_dir(dir)
             .map_err(error)?
@@ -144,34 +213,51 @@ impl Snapshot {
             }
             let path = item.path();
             let relative = format!("{prefix}{name}");
-            let kind = item.file_type().map_err(error)?;
+            let Ok(kind) = item.file_type() else {
+                self.skip(relative);
+                continue;
+            };
+            if !kind.is_dir()
+                && !(kind.is_file() && (document(&path) || image_mime(&path).is_some()))
+            {
+                continue;
+            }
+            let Ok(meta) = item.metadata() else {
+                self.skip(relative);
+                continue;
+            };
             if kind.is_dir() {
+                self.identities.insert(relative.clone(), identity(&meta));
                 self.folders.push(relative.clone());
                 if self
                     .collect(&path, &format!("{relative}/"), budget)
                     .is_err()
                 {
-                    self.skipped += 1;
+                    self.skip(relative);
                 }
-            } else if kind.is_file() && image_mime(&path).is_some() {
+            } else if image_mime(&path).is_some() {
+                self.image_versions.insert(
+                    relative.clone(),
+                    format!("{}-{}-{}", meta.ino(), meta.mtime(), meta.mtime_nsec()),
+                );
                 self.images.push(relative);
-            } else if kind.is_file() && document(&path) {
-                // Bound the initial IPC snapshot. Images are served lazily on a separate protocol.
-                let length = item.metadata().map_err(error)?.len();
+            } else {
+                let length = meta.len();
                 if length > 16 * 1024 * 1024 || length > *budget {
-                    self.skipped += 1;
+                    self.skip(relative);
                     continue;
                 }
                 match fs::read_to_string(&path) {
                     Ok(raw) => {
                         *budget -= length;
+                        self.identities.insert(relative.clone(), identity(&meta));
                         self.notes.push(Note {
                             version: digest(raw.as_bytes()),
                             path: relative,
                             raw,
                         });
                     }
-                    Err(_) => self.skipped += 1,
+                    Err(_) => self.skip(relative),
                 }
             }
         }
@@ -183,7 +269,7 @@ impl Projects {
     pub fn lock(&self) -> Result<std::sync::MutexGuard<'_, HashMap<String, Project>>> {
         self.0.lock().map_err(|_| "项目暂时不可用".into())
     }
-    pub fn open(&self, root: PathBuf) -> Result<Snapshot> {
+    pub fn open(&self, root: PathBuf, changes: tauri::ipc::Channel<String>) -> Result<Snapshot> {
         let root = root.canonicalize().map_err(error)?;
         let key = digest(root.as_os_str().as_encoded_bytes());
         let name = root
@@ -192,17 +278,16 @@ impl Projects {
             .to_string_lossy()
             .into_owned();
         let profile = Profile::load(&key)?;
-        let mut data = Snapshot {
-            id: Uuid::new_v4().to_string(),
+        let id = Uuid::new_v4().to_string();
+        let watcher = crate::watch::start(&root, id.clone(), changes).ok();
+        let mut data = Self::scan(
+            &root,
+            id,
             name,
-            preference_key: format!("desktop:{key}"),
-            folders: vec![],
-            notes: vec![],
-            images: vec![],
-            skipped: 0,
-            storage: profile.settings.clone(),
-        };
-        data.collect(&root, "", &mut (64 * 1024 * 1024))?;
+            format!("desktop:{key}"),
+            profile.settings.clone(),
+        )?;
+        data.watching = watcher.is_some();
         let mut projects = self.lock()?;
         if projects.values().any(|p| p.root == root) {
             return Err("该项目已打开".into());
@@ -210,6 +295,8 @@ impl Projects {
         projects.insert(
             data.id.clone(),
             Project {
+                watcher,
+                identities: std::mem::take(&mut data.identities),
                 root,
                 profile,
                 trash: HashMap::new(),
@@ -217,6 +304,55 @@ impl Projects {
         );
         Ok(data)
     }
+    fn scan(
+        root: &Path,
+        id: String,
+        name: String,
+        preference_key: String,
+        storage: Option<crate::storage::Settings>,
+    ) -> Result<Snapshot> {
+        let mut data = Snapshot {
+            id,
+            name,
+            preference_key,
+            folders: vec![],
+            notes: vec![],
+            images: vec![],
+            skipped: 0,
+            removed: vec![],
+            moved: HashMap::new(),
+            identities: HashMap::new(),
+            unavailable: HashSet::new(),
+            image_versions: HashMap::new(),
+            watching: false,
+            storage,
+        };
+        data.collect(root, "", &mut (64 * 1024 * 1024))?;
+        Ok(data)
+    }
+
+    // Only send changed document bodies across IPC. Missing and skipped
+    // entries differ: unreadable/oversized documents must never look deleted.
+    pub fn refresh(&self, id: String, mut versions: HashMap<String, String>) -> Result<Snapshot> {
+        let root = self.lock()?.get(&id).ok_or("项目已关闭")?.root.clone();
+        if root.canonicalize().map_err(error)? != root {
+            return Err("项目目录已变化，请重新打开。".into());
+        }
+        let mut data = Self::scan(&root, id, String::new(), String::new(), None)?;
+        data.notes
+            .retain(|note| versions.remove(&note.path).as_ref() != Some(&note.version));
+        for path in versions.into_keys() {
+            if path.split('/').all(component) && !data.unavailable(&path) {
+                data.removed.push(path);
+            }
+        }
+        let mut projects = self.lock()?;
+        let project = projects.get_mut(&data.id).ok_or("项目已关闭")?;
+        data.watching = project.watcher.is_some();
+        data.record_moves(&mut project.identities);
+        Ok(data)
+    }
+
     pub fn image(&self, id: &str, relative: &str) -> Result<(&'static str, Vec<u8>)> {
         let root = self.lock()?.get(id).ok_or("项目已关闭")?.root.clone();
         let path = resolve(&root, relative, false)?;
@@ -280,6 +416,9 @@ fn move_exclusive(from: &Path, to: &Path) -> Result<()> {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Edit {
+    Verify {
+        version: String,
+    },
     Folder,
     Create {
         text: String,
@@ -307,21 +446,22 @@ pub enum Edit {
 impl Projects {
     pub fn edit(&self, id: &str, relative: &str, op: Edit) -> Result<String> {
         let mut projects = self.lock()?;
-        let project = projects.get(id).ok_or("项目已关闭")?;
+        let project = projects.get_mut(id).ok_or("项目已关闭")?;
         let path = resolve(&project.root, relative, false)?;
         match op {
+            Edit::Verify { version } => verify(&path, &version)?,
             Edit::Folder => fs::create_dir(path).map_err(error)?,
             Edit::Create { text } => {
                 if extension(&path) != "md" {
                     return Err("仅支持新建 Markdown 笔记".into());
                 }
                 atomic_write(&path, text.as_bytes(), false)?;
-                return Ok(digest(text.as_bytes()));
+                return Ok(project.written(relative, &path, &text));
             }
             Edit::Save { version, text } => {
                 verify(&path, &version)?;
                 atomic_write(&path, text.as_bytes(), true)?;
-                return Ok(digest(text.as_bytes()));
+                return Ok(project.written(relative, &path, &text));
             }
             Edit::RenameFolder { to } => {
                 let target = resolve(&project.root, &to, false)?;
@@ -393,6 +533,8 @@ mod tests {
         projects.lock().unwrap().insert(
             "p".into(),
             Project {
+                watcher: None,
+                identities: HashMap::new(),
                 root: root.clone(),
                 profile: Profile::default(),
                 trash: HashMap::new(),
@@ -403,6 +545,79 @@ mod tests {
 
     fn create(text: &str) -> Edit {
         Edit::Create { text: text.into() }
+    }
+
+    #[test]
+    fn refresh_returns_new_changed_and_deleted_documents_only() {
+        let (_dir, projects, root) = project();
+        let mut versions = HashMap::new();
+        for name in ["keep.md", "edit.md", "removed.md", "invalid.md"] {
+            versions.insert(
+                name.to_string(),
+                projects.edit("p", name, create("old")).unwrap(),
+            );
+        }
+        fs::write(root.join("edit.md"), "new").unwrap();
+        fs::write(root.join("invalid.md"), [0xff]).unwrap();
+        fs::remove_file(root.join("removed.md")).unwrap();
+        fs::write(root.join("added.md"), "created").unwrap();
+        let snapshot = projects.refresh("p".into(), versions).unwrap();
+        assert_eq!(snapshot.removed, ["removed.md"]);
+        assert_eq!(snapshot.skipped, 1);
+        assert_eq!(snapshot.notes.len(), 2);
+        assert_eq!(snapshot.notes[0].raw, "created");
+        assert_eq!(snapshot.notes[1].raw, "new");
+    }
+
+    #[test]
+    fn track_moved_folders_and_files_across_saves_but_not_identical_copies() {
+        let (_temp, projects, root) = project();
+        fs::create_dir(root.join("原目录")).unwrap();
+        fs::write(root.join("原目录/手记.md"), "first").unwrap();
+        fs::write(root.join("副本.md"), "same").unwrap();
+        projects.refresh("p".into(), HashMap::new()).unwrap();
+        let version = projects
+            .edit(
+                "p",
+                "原目录/手记.md",
+                Edit::Save {
+                    version: digest(b"first"),
+                    text: "same".into(),
+                },
+            )
+            .unwrap();
+        fs::rename(root.join("原目录"), root.join("归档")).unwrap();
+        fs::rename(root.join("归档/手记.md"), root.join("归档/笔记.md")).unwrap();
+        fs::copy(root.join("副本.md"), root.join("另一个副本.md")).unwrap();
+        fs::remove_file(root.join("副本.md")).unwrap();
+        let versions = HashMap::from([
+            ("原目录/手记.md".into(), version.clone()),
+            ("副本.md".into(), version),
+        ]);
+        let data = projects.refresh("p".into(), versions).unwrap();
+        assert_eq!(data.moved.len(), 2);
+        assert_eq!(data.moved["原目录"], "归档");
+        assert_eq!(data.moved["原目录/手记.md"], "归档/笔记.md");
+        assert_eq!(data.removed.len(), 2);
+        assert_eq!(data.notes.len(), 2);
+    }
+
+    #[test]
+    fn ambiguous_links_and_missing_roots_never_retarget_drafts() {
+        let (_temp, projects, root) = project();
+        fs::write(root.join("原文.md"), "first").unwrap();
+        projects.refresh("p".into(), HashMap::new()).unwrap();
+        fs::rename(root.join("原文.md"), root.join("新文.md")).unwrap();
+        fs::hard_link(root.join("新文.md"), root.join("另一个.md")).unwrap();
+        let data = projects
+            .refresh(
+                "p".into(),
+                HashMap::from([("原文.md".into(), digest(b"first"))]),
+            )
+            .unwrap();
+        assert!(data.moved.is_empty());
+        projects.lock().unwrap().get_mut("p").unwrap().root = root.join("消失的目录");
+        assert!(projects.refresh("p".into(), HashMap::new()).is_err());
     }
 
     #[test]
@@ -424,7 +639,18 @@ mod tests {
             .unwrap();
         let path = root.join("笔记.md");
         assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+        let verify = || {
+            projects.edit(
+                "p",
+                "笔记.md",
+                Edit::Verify {
+                    version: version.clone(),
+                },
+            )
+        };
+        assert!(verify().is_ok());
         fs::write(&path, "另一程序").unwrap();
+        assert!(verify().is_err());
         assert!(projects
             .edit(
                 "p",

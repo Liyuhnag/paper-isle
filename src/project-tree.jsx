@@ -13,6 +13,7 @@ import {
   Trash2,
   PencilLine,
   Plus,
+  RefreshCw,
   Shapes,
 } from 'lucide-react'
 import { leafOf, parentOf } from './projects'
@@ -20,7 +21,7 @@ import { FolderIcon, ProjectIcon } from './project-icons'
 import { Menu } from './controls'
 import { ProjectPicture } from './document-actions'
 
-export function TreeMenu({ project, path, note, anchor, close, choose }) {
+export function TreeMenu({ project, path, note, anchor, close, choose, refreshing }) {
   const label = leafOf(path) || project.name
   return (
     <Menu className="context-menu tree-menu" label={label + '的操作'} close={close} anchor={anchor}>
@@ -70,6 +71,12 @@ export function TreeMenu({ project, path, note, anchor, close, choose }) {
       {!path && (
         <>
           <div className="menu-rule" />
+          {project.nativeId && (
+            <button role="menuitem" disabled={refreshing} onClick={() => choose('refresh')}>
+              <RefreshCw />
+              重新读取项目
+            </button>
+          )}
           <button role="menuitem" onClick={() => choose('closeProject')}>
             <FolderClosed />
             关闭项目
@@ -142,7 +149,7 @@ function Branch({ project, active, visit, toggleFolder, actions }) {
     if (!path.startsWith('https://') && (!parentOf(path) || folders.includes(parentOf(path))))
       add(parentOf(path), { path, image })
   }
-  files.forEach((file) => add(file.folder, { path: file.path, file }))
+  files.forEach((file) => add(file.conflict?.removed ? '' : file.folder, { path: file.path, file }))
 
   function list(folder, depth) {
     const entries = children.get(folder)
@@ -175,6 +182,22 @@ function Branch({ project, active, visit, toggleFolder, actions }) {
       }
       if (file) {
         const selected = active && current === file.id
+        if (file.conflict?.removed)
+          return (
+            <button
+              key={file.id}
+              className={'file recovered-note' + (selected ? ' active' : '')}
+              data-note-id={file.id}
+              title={'磁盘文件已删除 · ' + path}
+              aria-current={selected ? 'page' : undefined}
+              style={{ '--depth': depth }}
+              onClick={() => visit(id, file.id)}
+            >
+              <FileIcon filename={file.filename} />
+              <span>{file.filename}</span>
+              <small>待另存</small>
+            </button>
+          )
         return (
           <TreeRow key={file.id} className="note-row" project={project} path={path} actions={actions}>
             <button
@@ -228,7 +251,7 @@ export function ProjectTree({ workspace, visit, actions }) {
     for (const p of projects) {
       const old = counts.current.get(p.id)
       counts.current.set(p.id, p.folders.length)
-      if (old !== undefined && old < p.folders.length) {
+      if (p.id === current.id && old !== undefined && old < p.folders.length) {
         const row = tree.current.querySelector('[data-project-id="' + p.id + '"]')
         const folders = [...row.querySelectorAll('.folder')]
         folders.find((el) => el.title === p.folders.at(-1))?.scrollIntoView({ block: 'nearest' })

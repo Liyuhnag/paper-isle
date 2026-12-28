@@ -1,21 +1,23 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Compartment, StateEffect, StateField } from '@codemirror/state'
 import { EditorView, Decoration, keymap, drawSelection, placeholder } from '@codemirror/view'
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { defaultKeymap, history, historyKeymap, isolateHistory, indentWithTab } from '@codemirror/commands'
 import { markdown, markdownKeymap } from '@codemirror/lang-markdown'
-import { syntaxTree } from '@codemirror/language'
+import { syntaxTree, codeFolding } from '@codemirror/language'
 import { GFM } from '@lezer/markdown'
 import { sourceExtensions } from './structured'
 import { listRenderer, indentList } from './lists'
 import { TablePreview } from './table'
 import { tableWidths } from './table-widths'
+import { EditorMenu } from './editor-menu'
+import { describeTarget } from './editor-operations'
 import { TableMenu } from './table-menu'
 import { codeFolds, codeLanguages, codeHighlighting, codeKeymap, decorateCode } from './code-block'
 import { hasCodePadding } from './inline-code'
 import { commandTrigger } from './commands'
 import { agentTargets } from './context'
 import { destination, referenceMap, linkAttributes } from './targets'
-import { Picture, pictureSource, media } from './pictures'
+import { Picture, pictureSource, pictureWidth, media } from './pictures'
 import { useDocumentActions } from './document-actions'
 
 const mediaSlot = new Compartment()
@@ -111,10 +113,11 @@ function render(state, focused, source) {
         const editing = active && selection.main.head >= from && selection.main.head <= to
         if (asset && end && !source && !editing) {
           const alt = slice(from + 2, end).replace(/\\([\\[\]])/g, '$1')
-          const block = row.from === from && row.to === to
+          const size = pictureWidth(doc, to)
+          const block = row.from === from && row.to === size.to
           if (block) line(row, 'picture')
           const file = pictureSource(state.facet(media), asset.href)
-          replace(from, to, new Picture(file, alt, asset.href, asset.title, block))
+          replace(from, size.to, new Picture(file, alt, asset.href, asset.title, block, size.width))
         } else mark(from, to, 'syntax')
         return false
       } else if (
@@ -271,6 +274,7 @@ function formatExtensions(type) {
   return [
     markdown({ extensions: [GFM], addKeymap: false, codeLanguages }),
     codeHighlighting,
+    codeFolding({ placeholderText: '  …  ' }),
     EditorView.lineWrapping,
     EditorView.contentAttributes.of({ 'aria-label': 'Markdown 正文', spellcheck: 'false' }),
     keymap.of([
@@ -320,6 +324,7 @@ export function DocumentSample({ text, cover, folder, images }) {
 
 export function Journal({
   text,
+  chat,
   widths,
   folded,
   cover,
@@ -334,6 +339,9 @@ export function Journal({
   onEdit,
   onSelect,
   onCommand,
+  ask,
+  search,
+  picture,
   shortcuts,
 }) {
   const { markdown, ai } = shortcuts
@@ -341,6 +349,7 @@ export function Journal({
     type === 'markdown' ? markdown + ' Markdown 语法　' + ai + ' AI 助手' : '输入 ' + ai + ' 唤起 AI 助手'
   const host = useRef(null)
   const configured = useRef(type)
+  const loaded = useRef(doc.diskRevision)
   const { folder } = doc
   const { images } = project
   const remoteBase = project.saveStorage && project.storage.mode === 'cloud' ? project.storage.base : ''
@@ -354,17 +363,60 @@ export function Journal({
     source,
     type,
   })
-  const [tableMenu, setTableMenu] = useState(null)
-  function showTableMenu(event) {
+  const [popup, setPopup] = useState(null)
+  const close = () => setPopup(null)
+  useLayoutEffect(close, [text, source, type])
+  function showMenu(event, quickAsk = false) {
+    const view = viewRef.current
+    if (!view || view.composing || event.nativeEvent.isComposing) return
     const cell = event.target.closest('.md-table td, .md-table th')
-    if (!cell) return
+    if (quickAsk && cell) return
     event.preventDefault()
-    cell.focus({ preventScroll: true })
-    const bounds = cell.getBoundingClientRect()
-    const pointer = event.type === 'contextmenu' && (event.clientX || event.clientY)
-    const x = pointer ? event.clientX : bounds.right
-    const y = pointer ? event.clientY : bounds.bottom
-    setTableMenu({ x: x + 4, y: y + 4, cell })
+    event.stopPropagation()
+    actions.clear()
+    onCommand(null)
+    const keyboard = event.type === 'keydown' || (!event.clientX && !event.clientY)
+    const { state } = view
+    const selection = state.selection.main
+    const pos = keyboard ? view.coordsAtPos(selection.head) : null
+    const rect = cell?.getBoundingClientRect() || pos || event.target.getBoundingClientRect()
+    const x = keyboard ? rect.left + 6 : event.clientX
+    const y = keyboard ? rect.bottom + 3 : event.clientY
+    const anchor = { x, y, keyboard, snapshot: state.doc }
+    if (cell) {
+      cell.focus({ preventScroll: true })
+      setPopup({ ...anchor, cell })
+      return
+    }
+    const row = event.target.closest('.cm-line')
+    const atom =
+      event.target.closest('.md-picture, [data-href], .code-bar') ||
+      (row?.querySelector('.cm-foldPlaceholder, .code-bar') ? row : null)
+    const point = atom
+      ? view.posAtDOM(atom)
+      : keyboard
+        ? selection.head
+        : (view.posAtCoords({ x, y }, false) ?? selection.head)
+    const selected = !selection.empty && (keyboard || (selection.from <= point && selection.to >= point))
+    const range = selected ? { from: selection.from, to: selection.to } : { from: point, to: point }
+    const info = describeTarget(state, point, type)
+    if (quickAsk) {
+      close()
+      ask('ask', {
+        ...(selected ? range : info.block),
+        point,
+        paragraph: !selected && info.block.from !== info.block.to,
+      })
+      return
+    }
+    const img = atom?.querySelector('img')
+    const image = img && {
+      src: img.src,
+      alt: img.alt,
+      filename: img.dataset.filename,
+      caption: atom.querySelector('.picture-caption')?.textContent || img.alt,
+    }
+    setPopup({ ...anchor, ...info, point, range, image })
   }
   useLayoutEffect(() => {
     const view = new EditorView({
@@ -380,7 +432,7 @@ export function Journal({
         history(),
         drawSelection(),
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-        agentTargets,
+        chat?.anchors?.text === text ? agentTargets.init(() => chat.anchors.field) : agentTargets,
         EditorView.updateListener.of((update) => {
           const sizes = update.state.field(tableWidths)
           const folds = update.state.field(codeFolds)
@@ -403,10 +455,31 @@ export function Journal({
     document.fonts.addEventListener('loadingdone', measure)
     return () => {
       document.fonts.removeEventListener('loadingdone', measure)
+      if (project.nativeId) {
+        const field = view.state.field(agentTargets)
+        chat.anchors = field.targets.size ? { field, text: view.state.doc.toString() } : null
+      }
       view.destroy()
       viewRef.current = null
     }
   }, [])
+  useLayoutEffect(() => {
+    if (loaded.current === doc.diskRevision) return
+    loaded.current = doc.diskRevision
+    const view = viewRef.current
+    const old = view.state.doc.toString()
+    if (old === text) return
+    // One undoable, minimal replacement preserves unaffected anchors.
+    let from = 0
+    let end = 0
+    const length = Math.min(old.length, text.length)
+    while (from < length && old[from] === text[from]) from++
+    while (end < length - from && old[old.length - end - 1] === text[text.length - end - 1]) end++
+    view.dispatch({
+      annotations: isolateHistory.of('full'),
+      changes: { from, to: old.length - end, insert: text.slice(from, text.length - end) },
+    })
+  }, [doc.diskRevision])
   useLayoutEffect(() => {
     const view = viewRef.current
     // Keep the selection, history and Agent markers when changing the file extension.
@@ -441,6 +514,15 @@ export function Journal({
         ref={host}
         {...actions.events}
         onMouseDownCapture={(event) => {
+          if (
+            (event.button === 2 || (event.ctrlKey && event.button === 0)) &&
+            !event.target.closest('.md-table')
+          ) {
+            // Prevent the webview from collapsing a text selection before contextmenu.
+            event.preventDefault()
+            event.stopPropagation()
+            return
+          }
           if (actions.intercept(event)) return
           const line = event.target.closest('.code-empty')
           if (!line) return
@@ -451,13 +533,41 @@ export function Journal({
           view.dispatch({ changes: { from, insert: '\n' }, selection: { anchor: from }, userEvent: 'input' })
           view.focus()
         }}
-        onContextMenu={showTableMenu}
-        onKeyDown={(event) => {
-          if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) showTableMenu(event)
+        onContextMenuCapture={(event) => showMenu(event)}
+        onKeyDownCapture={(event) => {
+          if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) showMenu(event)
+          else if (
+            (event.metaKey || event.ctrlKey) &&
+            event.key.toLowerCase() === 'j' &&
+            !event.altKey &&
+            !event.shiftKey
+          )
+            showMenu(event, true)
+          else actions.events.onKeyDownCapture(event)
         }}
       />
       {actions.overlay}
-      {tableMenu && <TableMenu anchor={tableMenu} view={viewRef.current} close={() => setTableMenu(null)} />}
+      {popup &&
+        popup.snapshot === viewRef.current?.state.doc &&
+        (popup.cell ? (
+          <TableMenu anchor={popup} view={viewRef.current} close={close} notify={notify} doc={doc} />
+        ) : (
+          <EditorMenu
+            anchor={popup}
+            view={viewRef.current}
+            doc={doc}
+            project={project}
+            type={type}
+            source={source}
+            actions={actions}
+            ask={ask}
+            search={search}
+            picture={picture}
+            notify={notify}
+            close={close}
+            open={setPopup}
+          />
+        ))}
     </>
   )
 }

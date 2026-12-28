@@ -39,7 +39,13 @@ export function plan(bump, runId) {
     if (source !== head) throw Error('Run tag does not match this commit')
     return latest
   }
-  if (source === head && bump === 'patch') return ''
+  // Run all main checks but leave publication to workflow_dispatch when the
+  // maintainer explicitly requests a manual release in the merge subject.
+  if (
+    bump === 'patch' &&
+    (source === head || git('show', '-s', '--format=%s', head).trimEnd().endsWith('[manual release]'))
+  )
+    return ''
   return nextTag(latest, bump)
 }
 

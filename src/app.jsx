@@ -33,10 +33,13 @@ import {
   FileCode2,
   Columns3,
   LoaderCircle,
+  RefreshCw,
 } from 'lucide-react'
 import { desktop, dirty } from './desktop'
 import { Logo } from './art'
 import { Agent } from './agent'
+import { useAgentPreferences } from './agent-options'
+import { agentChat } from './agent-chat'
 import { CommandMenu } from './commands'
 import { useShortcuts } from './shortcuts'
 import { applyUpload } from './upload-result'
@@ -52,13 +55,11 @@ import { MoveNote, DeleteNote } from './note-actions'
 import { IconPicker } from './project-icons'
 import { SettingsPage, layouts } from './settings'
 import { useTypography } from './themes'
+import { Workspace, dockTree, dockBoth, dockAgent } from './workspace'
 
 const variants = layouts.map((option) => option.code)
 const initial = new URLSearchParams(location.search).get('variant')
 const variant = variants.includes(initial) ? initial : 'A'
-// Keep the project tree docked whenever there is space for the editor next to it.
-const dockTree = 650
-const dockBoth = 940
 const start = { from: 0, to: 0, line: 1, col: 1 }
 function Icon({ label, icon: Pic, action, active, disabled }) {
   return (
@@ -75,13 +76,16 @@ function Icon({ label, icon: Pic, action, active, disabled }) {
 }
 function App() {
   const workspace = useProjects()
-  const { project, doc, update } = workspace
+  const agents = useAgentPreferences()
+  const { project, doc, update, refreshProject } = workspace
   const { files = [], trail = [], pointer = 0 } = project || {}
-  const editorKey = doc?.id
+  const editorKey = project?.nativeId ? project.nativeId + '/' + doc?.id : doc?.id
+  const chat = useMemo(() => doc && agentChat(project, doc.id, refreshProject), [editorKey])
   const type = fileType(doc?.filename) || 'markdown'
   const isMarkdown = type === 'markdown'
   const picker = useRef(null)
   const [loading, setLoading] = useState(false)
+  const [refreshing, setRefreshing] = useState(new Set())
   const [recent, setRecent] = useState([])
   const [writing, setWriting] = useState(0)
   const unsaved = writing > 0 || workspace.projects.some((p) => p.files.some(dirty))
@@ -127,6 +131,7 @@ function App() {
   const imageRange = useRef(null)
   const pendingJump = useRef(null)
   useLayoutEffect(() => {
+    setSelection(start)
     const pending = pendingJump.current
     if (pending?.id === doc?.id && pending && view.current) {
       jump(view.current, pending.offset)
@@ -142,6 +147,16 @@ function App() {
   }
   const agent = useRef(null)
   const [command, setCommand] = useState(null)
+  // An external delete can change the current document without a tree click.
+  useLayoutEffect(() => {
+    setCommand(null)
+  }, [editorKey])
+  useLayoutEffect(() => {
+    if (target?.noteId && (!targetNote || targetNote.path !== target.path || targetNote.conflict?.removed)) {
+      setMenu('')
+      setTarget(null)
+    }
+  }, [target, targetNote?.path, targetNote?.conflict?.removed])
   useEffect(() => {
     if (new URLSearchParams(location.search).has('commands')) {
       const pos = view.current.state.doc.line(5).to
@@ -152,6 +167,10 @@ function App() {
     if (innerWidth < dockBoth) setLeft(false)
     setRight(true)
     agent.current?.open(action, range, prompt)
+  }
+  function openPicture(range) {
+    imageRange.current = range
+    setMenu('picture')
   }
   function openCommands(kind) {
     const v = view.current
@@ -277,13 +296,33 @@ function App() {
     if (desktop || window.paperIsleDesktop) return importProject()
     picker.current.click()
   }
+  async function reloadProject(owner) {
+    const id = owner?.nativeId
+    if (!id || refreshing.has(id)) return
+    setRefreshing((current) => new Set(current).add(id))
+    try {
+      const changes = await refreshProject(id)
+      const skipped = changes.find((change) => change.kind === '跳过')
+      notify('已重新读取「' + owner.name + '」' + (skipped ? '，跳过 ' + skipped.path : ''))
+    } catch (e) {
+      notify('重新读取「' + owner.name + '」失败，' + String(e.message || e))
+    } finally {
+      setRefreshing((current) => {
+        const next = new Set(current)
+        next.delete(id)
+        return next
+      })
+    }
+  }
   async function importProject(event, recentId) {
     const entries = event && Array.from(event.target.files)
     if (event) event.target.value = ''
     setLoading(true)
     try {
       const spec = desktop
-        ? await desktop.openProject(recentId)
+        ? await desktop.openProject(recentId, (id) => {
+            refreshProject(id, true).catch((e) => notify('项目自动更新失败，' + String(e.message || e)))
+          })
         : entries
           ? await readDirectory(entries)
           : await readDesktopProject(window.paperIsleDesktop)
@@ -292,7 +331,8 @@ function App() {
       workspace.addProject(spec)
       dismissNavigation()
       setTree(true)
-      if (innerWidth >= dockTree) setLeft(true)
+      if (innerWidth >= dockTree && (!right || innerWidth >= dockBoth)) setLeft(true)
+      if (spec.watching === false) return notify('文件监听不可用，可按 ⌘ R 重新读取项目')
       notify(
         spec.skipped
           ? '已打开 ' +
@@ -403,6 +443,10 @@ function App() {
     }
   }
   function treeAction(owner, path, type, anchor) {
+    if (type === 'refresh') {
+      setMenu('')
+      return reloadProject(owner)
+    }
     if (type === 'closeProject') {
       if (desktop && writing) {
         setMenu('')
@@ -465,7 +509,10 @@ function App() {
       const width = previousWidth.current
       if (width === innerWidth) return
       if (innerWidth < dockTree && width >= dockTree) setLeft(false)
-      if ((innerWidth < dockBoth && width >= dockBoth && left) || (innerWidth < 760 && width >= 760))
+      if (
+        (innerWidth < dockBoth && width >= dockBoth && left) ||
+        (innerWidth < dockAgent && width >= dockAgent)
+      )
         setRight(false)
       if (menu === 'treeMenu') setMenu('')
       previousWidth.current = innerWidth
@@ -476,7 +523,7 @@ function App() {
         if (menu) setMenu('')
         else if (settings) leaveSettings()
         else if (compare) setCompare(false)
-        else if (innerWidth < 760 && right && doc) setRight(false)
+        else if (innerWidth < dockAgent && right && doc) setRight(false)
         else if (innerWidth < dockTree) setLeft(false)
       }
       if (e.metaKey || e.ctrlKey) {
@@ -487,6 +534,10 @@ function App() {
         if (e.key === 'k' && !settings) {
           e.preventDefault()
           if (project) modal('search')
+        }
+        if (desktop && e.key.toLowerCase() === 'r' && !e.altKey && !e.shiftKey) {
+          e.preventDefault()
+          if (!e.repeat && !menu && !settings) reloadProject(project)
         }
         if (desktop && e.key.toLowerCase() === 'o' && !menu) {
           e.preventDefault()
@@ -511,6 +562,7 @@ function App() {
       if (detail === 'open') return openLocalProject()
       if (detail === 'settings') return openSettings()
       if (settings || !project) return
+      if (detail === 'refresh') return reloadProject(project)
       if (detail === 'new' || detail === 'search') modal(detail)
       if (detail === 'save' || detail === 'copy-file') download(detail === 'copy-file')
     }
@@ -530,6 +582,9 @@ function App() {
           (f) => !search || f.path.toLowerCase().includes(search) || f.text.toLowerCase().includes(search),
         )
       : []
+  useLayoutEffect(() => {
+    if (menu === 'search' && result >= matching.length) setResult(0)
+  }, [menu, result, matching.length])
   const close = () => setMenu('')
   const noun = targetNote && fileType(targetNote.filename) !== 'markdown' ? '文件' : '笔记'
   const dialog = {
@@ -573,14 +628,11 @@ function App() {
   }
   const activeSection = headings.findLastIndex((h) => h.index <= selection.from)
   return (
-    <div
-      className={
-        'workspace variant-' +
-        layout +
-        (dark ? ' dark' : '') +
-        (left && !settings ? ' has-left' : '') +
-        (showAgent ? ' has-right' : '')
-      }
+    <Workspace
+      layout={layout}
+      dark={dark}
+      left={left && !settings}
+      right={showAgent}
       style={{ '--scale': scale, ...typography.style }}
     >
       <input
@@ -603,7 +655,7 @@ function App() {
         />
       )}
       {left && (
-        <aside className={'library' + (settings ? ' hidden' : '')}>
+        <aside id="library-pane" className={'library' + (settings ? ' hidden' : '')}>
           <header className="topline brand">
             <button
               className="brand-logo"
@@ -642,6 +694,19 @@ function App() {
               大纲
             </button>
             <div className="fill" />
+            {project?.nativeId && (
+              <button
+                className="ico refresh-project"
+                title="重新读取项目"
+                aria-label="重新读取项目"
+                aria-keyshortcuts="Meta+R Control+R"
+                aria-busy={refreshing.has(project.nativeId)}
+                disabled={refreshing.has(project.nativeId)}
+                onClick={() => reloadProject(project)}
+              >
+                <RefreshCw />
+              </button>
+            )}
             <button
               className="ico open-project"
               title="打开本地项目"
@@ -698,6 +763,7 @@ function App() {
       )}
       {settings && (
         <SettingsPage
+          agents={agents}
           project={project}
           saveStorage={workspace.saveStorage}
           typography={typography}
@@ -833,8 +899,24 @@ function App() {
         </header>
         {doc ? (
           <>
+            {doc.conflict && (
+              <div className="disk-conflict" role="alert">
+                <span>
+                  {doc.conflict.removed
+                    ? '磁盘文件已删除，当前内容仍保留在编辑器中。'
+                    : '磁盘已有新版本，已保留你的草稿。'}
+                </span>
+                <button onClick={() => download(true)}>另存副本</button>
+                {doc.conflict.note && (
+                  <button onClick={() => workspace.loadDiskCopy(project, doc)} title="载入后可撤销">
+                    载入磁盘版本
+                  </button>
+                )}
+              </div>
+            )}
             <Journal
               key={editorKey}
+              chat={chat}
               text={body}
               widths={doc.tableWidths}
               folded={doc.codeFolds}
@@ -850,6 +932,12 @@ function App() {
               viewRef={view}
               onSelect={setSelection}
               onCommand={setCommand}
+              ask={ask}
+              search={(text) => {
+                modal('search')
+                setQuery(text)
+              }}
+              picture={openPicture}
               shortcuts={shortcuts.prefs}
             />
             <footer className="status">
@@ -939,12 +1027,24 @@ function App() {
         )}
       </main>
       {doc && (
-        <div className={'agent-wrap' + (showAgent ? '' : ' hidden')}>
+        <div id="agent-pane" className={'agent-wrap' + (showAgent ? '' : ' hidden')}>
           <Agent
             ref={agent}
             trigger={shortcuts.prefs.ai}
             promptOverrides={shortcuts.prefs.prompts}
             key={editorKey}
+            visible={showAgent}
+            chat={chat}
+            projectId={project.nativeId}
+            onNavigate={followNote}
+            notify={notify}
+            prefs={agents}
+            openSettings={() => openSettings('agents')}
+            save={() => workspace.save(project, doc)}
+            visitFile={(path) => {
+              const note = files.find((f) => f.path === path)
+              if (note) visit(project.id, note.id)
+            }}
             doc={doc}
             selection={selection}
             viewRef={view}
@@ -957,6 +1057,7 @@ function App() {
         <TreeMenu
           key={owner.id + '/' + target.path}
           project={owner}
+          refreshing={refreshing.has(owner.nativeId)}
           path={target.path}
           note={targetNote}
           anchor={target.anchor}
@@ -1145,10 +1246,7 @@ function App() {
           range={command}
           close={setCommand}
           ask={ask}
-          picture={(range) => {
-            imageRange.current = range
-            setMenu('picture')
-          }}
+          picture={openPicture}
           prefs={shortcuts.prefs}
           settings={() => openSettings('commands', command.kind)}
         />
@@ -1164,7 +1262,7 @@ function App() {
           )}
         </div>
       )}
-    </div>
+    </Workspace>
   )
 }
 createRoot(document.getElementById('app')).render(<App />)

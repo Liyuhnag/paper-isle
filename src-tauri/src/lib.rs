@@ -1,6 +1,9 @@
+mod agent;
+mod clipboard;
 mod files;
 mod menu;
 mod storage;
+mod watch;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use files::{
@@ -70,6 +73,7 @@ async fn open_project(
     window: WebviewWindow,
     projects: State<'_, Projects>,
     recent: Option<String>,
+    changes: tauri::ipc::Channel<String>,
 ) -> Result<Option<Snapshot>> {
     let root = if let Some(id) = recent {
         let path = history(&app)
@@ -95,15 +99,31 @@ async fn open_project(
             .canonicalize()
             .map_err(error)?
     };
-    let data = projects.open(root.clone())?;
+    let data = projects.open(root.clone(), changes)?;
     let _ = remember(&app, root);
     Ok(Some(data))
 }
 
 #[tauri::command]
-fn close_project(projects: State<'_, Projects>, id: String) -> Result<()> {
+fn close_project(
+    projects: State<'_, Projects>,
+    agents: State<'_, agent::Agents>,
+    id: String,
+) -> Result<()> {
     projects.lock()?.remove(&id);
+    agents.close(Some(&id));
     Ok(())
+}
+
+#[tauri::command]
+async fn refresh_project(
+    app: AppHandle,
+    id: String,
+    versions: std::collections::HashMap<String, String>,
+) -> Result<Snapshot> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<Projects>().refresh(id, versions))
+        .await
+        .map_err(|_| "读取项目变化失败")?
 }
 
 #[tauri::command]
@@ -197,6 +217,16 @@ async fn export_file(window: WebviewWindow, name: String, bytes: String) -> Resu
 }
 
 #[tauri::command]
+fn reveal_image(projects: State<'_, Projects>, id: String, path: String) -> Result<()> {
+    let root = projects.lock()?.get(&id).ok_or("项目已关闭")?.root.clone();
+    let file = resolve(&root, &path, false)?;
+    if !file.is_file() || image_mime(&file).is_none() {
+        return Err("找不到项目内的图片".into());
+    }
+    tauri_plugin_opener::reveal_item_in_dir(file).map_err(|_| "无法在 Finder 中显示图片".into())
+}
+
+#[tauri::command]
 fn open_external(url: String) -> Result<()> {
     let uri = tauri::Url::parse(&url).map_err(|_| "无效的链接")?;
     if !matches!(uri.scheme(), "http" | "https" | "mailto") {
@@ -251,6 +281,7 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
         .menu(menu::build)
         .on_menu_event(menu::dispatch)
         .manage(Projects::default())
+        .manage(agent::Agents::default())
         .manage(Session::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
@@ -279,15 +310,25 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
             });
         })
         .invoke_handler(tauri::generate_handler![
+            clipboard::copy_content,
+            clipboard::paste_content,
+            agent::local_agents,
+            agent::agent_models,
+            agent::answer_agent,
+            agent::choose_agent,
+            agent::run_agent,
+            agent::stop_agent,
             recent_projects,
             open_project,
             close_project,
             edit_project,
+            refresh_project,
             write_image,
             save_storage,
             test_storage,
             export_file,
             open_external,
+            reveal_image,
             set_dirty
         ])
 }
@@ -297,6 +338,7 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
         .build(context)
         .expect("无法启动纸屿")
         .run(|app, event| match event {
+            RunEvent::Exit => app.state::<agent::Agents>().close(None),
             RunEvent::WindowEvent {
                 event: WindowEvent::CloseRequested { api, .. },
                 ..

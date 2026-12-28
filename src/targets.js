@@ -6,11 +6,13 @@ const textOf = (part, slice) => (part ? slice(part.from, part.to) : '')
 const key = (s) => s.trim().replace(/\s+/g, ' ').toLowerCase()
 
 export function destination(node, slice, references) {
-  const url = node.getChild('URL')
+  // GFM can also recognize a URL in the visible label of [url](target).
+  const end =
+    node.name === 'Link' || node.name === 'Image' ? node.getChildren('LinkMark')[1]?.from : undefined
+  const url = node.getChildren('URL').find((part) => end === undefined || part.from > end)
   const title = node.getChild('LinkTitle')
   if (!url) {
     const label = textOf(node.getChild('LinkLabel'), slice).slice(1, -1)
-    const end = node.getChildren('LinkMark')[1]?.from
     const implicit = end && slice(node.firstChild.to, end)
     return references?.get(key(label || implicit || ''))
   }
@@ -75,6 +77,7 @@ export function resolveLink(element, project, doc) {
   const href = element.dataset.href.trim()
   const title = element.dataset.linkTitle
   const broken = (reason) => ({ href, title: reason, error: true })
+  // oxlint-disable-next-line no-control-regex -- Reject embedded controls before URL parsing.
   if (!href || /[\u0000-\u001f]/.test(href)) return broken('链接地址无效')
   if (/^[a-z][a-z\d+.-]*:/i.test(href)) {
     try {

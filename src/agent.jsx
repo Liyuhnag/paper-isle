@@ -1,6 +1,14 @@
 import { FileIcon } from './file-icon'
 import { fileType } from './formats'
-import { useRef, useState, useImperativeHandle, useLayoutEffect } from 'react'
+import {
+  useMemo,
+  useRef,
+  useState,
+  useImperativeHandle,
+  useLayoutEffect,
+  useEffect,
+  useSyncExternalStore,
+} from 'react'
 import {
   ArrowUp,
   ArrowUpRight,
@@ -11,13 +19,21 @@ import {
   ListFilter,
   PanelRightClose,
   Plus,
-  Sparkles,
+  ArrowDown,
+  Paperclip,
+  Cloud,
+  Eye,
   TextQuote,
   WandSparkles,
   PenLine,
   X,
   AtSign,
   SquareTerminal,
+  Square,
+  ShieldCheck,
+  Settings2,
+  FolderOpen,
+  RefreshCw,
   Asterisk,
   MessageSquare,
   MapPin,
@@ -27,15 +43,47 @@ import {
 } from 'lucide-react'
 import { Menu } from './controls'
 import { Codex, Plane } from './art'
-import { insertText } from './editor'
-import { agentRequest, pin, unpin, resolveTarget, targetContext } from './context'
+import { DemoReply, exampleReply } from './agent-demo'
+import { agentRequest, pin, unpin, targetContext } from './context'
 import { actionPrompt } from './ai-commands'
+import { desktop, dirty } from './desktop'
+import { editMode, provider } from './agent-chat'
+import { AgentModelControls, PermissionMenu, permissions, effortName } from './agent-options'
+import { resolveLink } from './targets'
+import { followLink } from './document-actions'
+import { LocalReply } from './agent-local'
 
-const agents = ['Codex', 'Claude Code', 'OpenCode']
+const demoAgents = ['Codex', 'Claude Code', 'OpenCode']
 function AgentIcon({ name }) {
   if (name === 'Codex') return <Codex />
   if (name === 'Claude Code') return <Asterisk className="claude-icon" size={17} />
   return <SquareTerminal size={16} />
+}
+
+function CopyReply({ reply, notify }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 1600)
+    return () => clearTimeout(timer)
+  }, [copied])
+  return (
+    <button
+      className="ico copy-reply"
+      title="复制回复"
+      aria-label={copied ? '已复制' : '复制回复'}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(reply)
+          setCopied(true)
+        } catch {
+          notify('无法复制回复')
+        }
+      }}
+    >
+      {copied ? <Check /> : <Copy />}
+    </button>
+  )
 }
 
 const writingPrompts = [
@@ -49,57 +97,7 @@ const sourcePrompts = [
   [SquareCheckBig, '检查格式', 'check'],
   [Code2, '补全内容', 'complete'],
 ]
-function exampleReply({ body: text, question, context, source }) {
-  if (context && /哪里|哪一行|位置|指的是|在哪|何处/.test(question)) {
-    return context.text
-      ? '你指的是' + context.label + '的「' + context.text + '」。'
-      : '你指的是' +
-          context.label +
-          '，' +
-          (context.before ? '在「' + context.before.trimEnd().slice(-16) + '」之后。' : '位于文稿开头。')
-  }
-  if (source) return ''
-  if (context && /续写|继续|补充/.test(question)) {
-    if (context.before.includes('不打卡') && context.after.startsWith('沿着湖边')) return '只带上水壶和相机，'
-    if (text.includes('木屋') || text.includes('山野')) return '风轻轻吹过，湖面泛起细小的波纹。'
-    return '停下来想一想，还有哪些细节值得记下？'
-  }
-  if (context && /润色|改写|重写/.test(question) && !context.text) return ''
-
-  const headings = [...text.matchAll(/^## (.+)$/gm)].map((m) => m[1])
-  const first = text
-    .split('\n')
-    .find((line) => line && !/^(#|!|>|-)/.test(line))
-    ?.replaceAll('**', '')
-  if (/^(#* *)山野漫游计划$/.test(text) && /润色|改写/.test(question))
-    return text.replace('山野漫游计划', '山野漫游 · 两天一夜')
-  const mountain = text.includes('山野漫游计划') && text.includes('木屋')
-  if (/总结|概括|摘要|提炼/.test(question)) {
-    if (mountain)
-      return '这是一趟两天一夜的山野之旅。第一天沿湖徒步，夜宿木屋，第二天清晨看雪山。木屋和地图已备好，出发前还要整理装备、给设备充电。'
-    return (
-      [first, headings.length ? '主要内容包括' + headings.join('、') + '。' : '']
-        .filter(Boolean)
-        .join('\n') || text.slice(0, 150)
-    )
-  }
-  if (mountain && /续写|继续|补充/.test(question))
-    return '回程前，想在湖边多坐一会儿。把松林的倒影、木屋升起的炊烟和远处那抹雪白，都留在这一页。'
-  if (mountain && /润色|改写|重写/.test(question))
-    return '这个周末，想把两天一夜留给山野。沿着湖边的小径慢慢走，看落日沉进松林，等清晨的第一束光轻轻落在雪山上。'
-  if (/润色|改写/.test(question) && text.startsWith('这次想去山里住上'))
-    return '想去山里住上 **两天一夜**。沿着湖畔的小径慢慢走，看暮色落进松林，再等清晨的第一束光照亮雪山。'
-  if (/润色|改写|续写/.test(question) && text.length < 200 && text)
-    return text
-      .trim()
-      .replaceAll('非常', '')
-      .replaceAll('这次想', '这一次，我想')
-      .replaceAll('，然后', '，再')
-      .replace(/([^。！？，])$/, '$1。')
-  return ''
-}
-
-function PromptPreview({ prompt, onClose }) {
+function PromptPreview({ prompt, onClose, model, followUp, permission, project }) {
   const body = useRef(null)
   const [copied, setCopied] = useState(false)
   useLayoutEffect(() => {
@@ -132,6 +130,16 @@ function PromptPreview({ prompt, onClose }) {
           <X />
         </button>
       </header>
+      {desktop && (
+        <p className="agent-disclosure">
+          {model}{' '}
+          {permission === 'review'
+            ? '在临时目录运行，不能直接读写当前项目。'
+            : '在「' + project + '」根目录运行，可自行读取文件。' + permissions[permission][1]}
+          {followUp && '本次会沿用已有对话。'}
+          CLI 可能保存记录并调用云端模型。以下是纸屿本次发送的完整提示词。
+        </p>
+      )}
       <div ref={body}>
         {prompt
           .split(/(【(?:光标|插入点|选区开始|选区结束|段落开始|段落结束)】)/)
@@ -141,18 +149,106 @@ function PromptPreview({ prompt, onClose }) {
   )
 }
 
-export function Agent({ ref, doc, selection, viewRef, onClose, files, trigger, promptOverrides }) {
-  const [question, setQuestion] = useState('')
-  const [session, setSession] = useState([])
-  const [archive, setArchive] = useState([])
+export function Agent({
+  ref,
+  doc,
+  selection,
+  viewRef,
+  onClose,
+  files,
+  trigger,
+  promptOverrides,
+  chat,
+  visible,
+  projectId,
+  prefs,
+  openSettings,
+  save,
+  visitFile,
+  onNavigate,
+  notify,
+}) {
+  const {
+    question,
+    session,
+    archive,
+    model: chosen,
+    permission: access,
+    mode,
+    targetId,
+    reference,
+    ignored,
+    busy,
+  } = useSyncExternalStore(chat.subscribe, chat.snapshot)
   const [panel, setPanel] = useState('')
-  const [model, setModel] = useState('Codex')
-  const [reference, setReference] = useState(undefined)
-  const [copied, setCopied] = useState(-1)
-  const [ignored, setIgnored] = useState(null)
+  const { programs, error: programError } = prefs
+  const agents = desktop ? prefs.enabled : demoAgents
+  const model = chosen ?? prefs.primary
+  const permission = access ?? prefs.permission
+  const direct = desktop && permission !== 'review'
+  const needsSave = direct && dirty(doc)
+  const choice = prefs.choices[model]
+  const options = { model: choice?.model, effort: choice?.effort, permission }
+  const [view, setView] = useState(null)
   const input = useRef(null)
-  const [targetId, setTargetId] = useState(null)
-  const target = targetId && targetContext(viewRef.current, targetId, doc)
+  const messages = useRef(null)
+  const following = useRef(true)
+  const [away, setAway] = useState(false)
+  function latest() {
+    following.current = true
+    setAway(false)
+    const el = messages.current
+    if (el) el.scrollTop = el.scrollHeight
+  }
+  // Grow the draft with its contents, including when a pane is resized.
+  useLayoutEffect(() => {
+    const field = input.current
+    if (!field || !visible) return
+    function fit() {
+      field.style.height = 'auto'
+      field.style.height = field.scrollHeight + 'px'
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(field.parentElement)
+    return () => observer.disconnect()
+  }, [visible, question])
+  const hasMessages = session.length > 0
+  useLayoutEffect(() => {
+    const el = messages.current
+    if (!visible || !el) return
+    const observer = new ResizeObserver(() => {
+      if (following.current) el.scrollTop = el.scrollHeight
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [visible, hasMessages])
+  useLayoutEffect(() => {
+    setView(viewRef.current)
+  }, [viewRef])
+  useEffect(() => {
+    if (desktop && visible) prefs.inspect()
+  }, [visible])
+  useLayoutEffect(() => {
+    if (desktop && !busy && chosen && !agents.includes(chosen)) {
+      if (session.length) chat.set({ session: [], archive: [session, ...archive] })
+      chat.set({ model: null, permission: null })
+    }
+  }, [agents, chosen, busy])
+  function choose(reset) {
+    setPanel('')
+    prefs.inspect(model, reset)
+  }
+  function changePermission(next) {
+    if (busy) return
+    if (session.length && (next === 'review') !== (permission === 'review')) {
+      chat.set({ session: [], archive: [session, ...archive] })
+    }
+    chat.set({ permission: next })
+    setPanel('')
+  }
+  const installed = programs?.[provider[model]]
+  const target = useMemo(() => targetId && targetContext(view, targetId, doc), [view, targetId, doc])
   const selected = targetId ? !!target?.text : selection.from !== selection.to && ignored !== selection
   const context =
     reference === undefined ? doc : reference === null ? null : files.find((file) => file.id === reference)
@@ -165,102 +261,247 @@ export function Agent({ ref, doc, selection, viewRef, onClose, files, trigger, p
       : context?.text || ''
   function release() {
     if (targetId) unpin(viewRef.current)
-    setTargetId(null)
+    chat.set({ targetId: null })
   }
   function removeReference() {
     release()
-    setIgnored(selection)
-    setReference(null)
+    chat.set({ ignored: selection, reference: null, mode: 'ask' })
     setPanel('')
   }
-  function applySuggestion(item) {
-    const range = resolveTarget(viewRef.current, item.context.id)
-    if (!range) return
-    if (targetId === item.context.id) removeReference()
-    insertText(viewRef.current, item.reply, item.append ? { from: range.to, to: range.to } : range)
-    setSession((list) => list.map((entry) => (entry === item ? { ...entry, applied: true } : entry)))
-  }
-  // Focus as the panel opens, before a subsequent file-tree action can take focus.
   useLayoutEffect(() => {
-    if (targetId) input.current?.focus()
+    if (targetId && visible) input.current?.focus()
   }, [targetId])
+  useLayoutEffect(() => {
+    const el = messages.current
+    if (visible && el && following.current) el.scrollTop = el.scrollHeight
+  }, [session, visible])
   useImperativeHandle(ref, () => ({
     open(action, range, prompt) {
-      setTargetId(pin(viewRef.current, { ...range, action }))
       setPanel('')
-      setReference(undefined)
-      setIgnored(null)
-      const hasSelection = range.from !== range.to
-      setQuestion(prompt ?? actionPrompt(action, promptOverrides, hasSelection))
+      chat.set({
+        targetId: pin(viewRef.current, { ...range, action }),
+        reference: undefined,
+        ignored: null,
+        question: prompt ?? actionPrompt(action, promptOverrides, range.from !== range.to),
+        mode: editMode(action),
+      })
     },
   }))
-  function draft(q) {
-    setQuestion(q)
+  function draft(q, action) {
+    chat.set({ question: q, mode: editMode(action) })
     input.current.focus()
   }
-  function submit() {
-    if (!question.trim() || (targetId && !target)) return
-    const request = agentRequest(question, target, refText, selected ? doc : context)
-    const reply = exampleReply(request)
-    setSession((list) => [
-      ...list,
-      {
-        q: question,
-        model,
-        reply,
-        source: request.source,
-        context: target,
-        append: request.append,
-        prompt: request.prompt,
-        selected: !targetId && selected ? selection : null,
-        captured: target ? target.text : refText,
-      },
-    ])
-    setQuestion('')
-    setPanel('')
-    requestAnimationFrame(() => {
-      const c = document.querySelector('.messages')
-      if (c) c.scrollTop = c.scrollHeight
-    })
+  const editable = !!(target || selected || context === doc)
+  const currentMode = editable ? mode : 'ask'
+  function request() {
+    if (!direct)
+      return agentRequest(question, target, refText, selected ? doc : context, desktop && currentMode)
+    const location = target
+      ? [
+          '文件「' + doc.path + '」，' + target.label + '。',
+          target.before +
+            (target.text ? '【选区开始】' + target.text + '【选区结束】' : '【插入点】') +
+            target.after,
+        ].join('\n')
+      : selected
+        ? '文件「' + doc.path + '」中的选区\n' + refText
+        : context
+          ? '引用文件「' + context.path + '」。'
+          : ''
+    return {
+      prompt: [
+        '你正在项目根目录工作。用户要求修改时，请直接编辑磁盘上的文件并简述改动。仅提问时只回答问题。定位标记不属于正文。',
+        location,
+        question.trim(),
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+    }
   }
-  function newChat() {
-    release()
-    if (session.length) setArchive((items) => [session, ...items])
-    setSession([])
-    setQuestion('')
+  const invalid = (!!targetId && !target) || !agents.includes(model) || (direct && !!doc.conflict)
+  function submit(saveFirst = false) {
+    if (!question.trim() || invalid || busy || (needsSave && !saveFirst)) return
+    const data = request()
+    const item = {
+      q: question,
+      model,
+      source: data.source,
+      context: target,
+      append: data.append,
+      prompt: data.prompt,
+      citation: target
+        ? target.kind + ' · ' + target.label
+        : selected
+          ? '所选文字 · ' + refText.length + ' 字'
+          : context?.path,
+    }
+    latest()
     setPanel('')
-    setReference(undefined)
+    if (desktop) {
+      const edit = !direct && currentMode !== 'ask'
+      let anchor = targetId
+      if (edit && !anchor && selected) {
+        anchor = pin(viewRef.current, { ...selection, point: selection.from })
+        chat.set({ targetId: anchor })
+      }
+      if (direct && targetId) release()
+      chat.run(
+        { ...item, options, edit, anchor, path: doc.path, original: edit ? (target?.text ?? refText) : '' },
+        false,
+        needsSave ? save : null,
+      )
+    } else {
+      chat.set({
+        question: '',
+        session: [
+          ...session,
+          {
+            ...item,
+            reply: exampleReply(data),
+            selected: !targetId && selected ? selection : null,
+            captured: target ? target.text : refText,
+          },
+        ],
+      })
+    }
+  }
+  function newChat(next = []) {
+    if (busy) return
+    release()
+    latest()
+    const remaining = archive.filter((s) => s !== next)
+    chat.set({
+      archive: session.length ? [session, ...remaining] : remaining,
+      session: next,
+      question: '',
+      reference: undefined,
+      mode: 'ask',
+      model: next[0]?.model ?? (desktop && session.length ? null : chosen),
+      permission:
+        next.at(-1)?.options?.permission === 'full'
+          ? 'supervised'
+          : (next.at(-1)?.options?.permission ?? null),
+    })
+    setPanel('')
+  }
+  function changeModel(next) {
+    if (desktop && next !== model && session.length) {
+      chat.set({ session: [], archive: [session, ...archive] })
+    }
+    chat.set({ model: next, ...(next !== model && permission === 'full' && { permission: null }) })
+    setPanel('')
   }
   function attach(file) {
     release()
-    setReference(file.id)
-    setIgnored(selection)
+    chat.set({ reference: file.id, ignored: selection })
     setPanel('')
     draft(question.replace(/@$/, ''))
   }
   return (
-    <aside className="assistant" aria-label="Agent 演示">
+    <aside className="assistant" aria-label={desktop ? '本机 Agent' : 'Agent 演示'}>
       <header className="topline agent-top">
-        <Sparkles className="purple" size={19} strokeWidth={2} />
-        <b>Agent</b>
-        <span className="demo-tag">演示</span>
+        {model ? (
+          <button
+            className="model"
+            title="选择本地 Agent"
+            disabled={busy}
+            aria-haspopup="menu"
+            aria-expanded={panel === 'model'}
+            onClick={() => setPanel(panel === 'model' ? '' : 'model')}
+          >
+            <span className="agent-mark" data-agent={provider[model]}>
+              <AgentIcon name={model} />
+            </span>
+            <span className="agent-name">{model}</span>
+            <ChevronDown size={13} />
+          </button>
+        ) : (
+          <b>Agent</b>
+        )}
+        {desktop ? (
+          <button
+            className="agent-permission"
+            data-permission={permission}
+            title="权限模式"
+            disabled={busy}
+            aria-haspopup="menu"
+            aria-expanded={panel === 'permission'}
+            onClick={() => setPanel('permission')}
+          >
+            <ShieldCheck size={13} />
+            <span>{permissions[permission][0]}</span>
+            <ChevronDown size={12} />
+          </button>
+        ) : (
+          <span className="demo-tag">演示</span>
+        )}
         <div className="fill" />
-        <button className="ico" title="新对话" onClick={newChat}>
+        <button className="ico" title="新对话" disabled={busy} onClick={() => newChat()}>
           <Plus />
         </button>
         <button
           className="ico"
           title="对话历史"
+          disabled={busy}
           aria-haspopup="menu"
           aria-expanded={panel === 'history'}
           onClick={() => setPanel(panel === 'history' ? '' : 'history')}
         >
           <History />
         </button>
+        <span className="agent-top-rule" />
         <button className="ico" title="收起 Agent" onClick={onClose}>
           <PanelRightClose />
         </button>
       </header>
+      {panel === 'model' && (
+        <Menu className="model-list" label="本地 Agent" close={() => setPanel('')}>
+          <b className="menu-label">本地 Agent {!desktop && <span className="demo-tag">演示</span>}</b>
+          {agents.map((m) => (
+            <button
+              key={m}
+              role="menuitemradio"
+              aria-checked={model === m}
+              title={programs?.[provider[m]]?.path}
+              onClick={() => changeModel(m)}
+            >
+              <AgentIcon name={m} />
+              {m}
+              {desktop && programs && <small>{programs[provider[m]].available ? '已安装' : '未找到'}</small>}
+              {model === m && <Check className="tick" size={16} />}
+            </button>
+          ))}
+          {desktop && (
+            <>
+              <div className="agent-program">{installed?.path || '未检测到程序'}</div>
+              <button role="menuitem" onClick={() => choose(false)}>
+                <FolderOpen size={15} />
+                选择 {model} 程序…
+              </button>
+              {installed?.custom && (
+                <button role="menuitem" onClick={() => choose(true)}>
+                  <RefreshCw size={15} />
+                  恢复自动检测
+                </button>
+              )}
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setPanel('')
+                  openSettings()
+                }}
+              >
+                <Settings2 size={15} />
+                Agent 接入设置
+              </button>
+              {!!session.length && <div className="agent-program">切换助手将开启新对话</div>}
+            </>
+          )}
+        </Menu>
+      )}
+      {panel === 'permission' && (
+        <PermissionMenu value={permission} select={changePermission} close={() => setPanel('')} />
+      )}
       {panel === 'history' && (
         <Menu className="history" label="对话历史" close={() => setPanel('')}>
           <b className="menu-label">对话历史</b>
@@ -277,21 +518,31 @@ export function Agent({ ref, doc, selection, viewRef, onClose, files, trigger, p
               key={i}
               role="menuitemradio"
               aria-checked="false"
-              onClick={() => {
-                setArchive([...archive.filter((s) => s !== a), ...(session.length ? [session] : [])])
-                release()
-                setSession(a)
-                setPanel('')
-              }}
+              disabled={!agents.includes(a[0].model)}
+              onClick={() => newChat(a)}
             >
               <MessageSquare size={15} />
-              <span>{a[0].q}</span>
+              <span>
+                {desktop && a[0].model + ' · '}
+                {a[0].q}
+              </span>
             </button>
           ))}
         </Menu>
       )}
       {panel && <div className="dismiss" onClick={() => setPanel('')} />}
-      {!session.length ? (
+      {!agents.length && !busy ? (
+        <div className="agent-welcome">
+          <div className="welcome-inner">
+            <Plane />
+            <h2>还没有启用助手</h2>
+            <button className="enable-agents" onClick={openSettings}>
+              <Settings2 size={15} />
+              前往设置选择 Agent
+            </button>
+          </div>
+        </div>
+      ) : !session.length ? (
         <div className="agent-welcome">
           <div className="welcome-inner">
             <Plane />
@@ -305,6 +556,7 @@ export function Agent({ ref, doc, selection, viewRef, onClose, files, trigger, p
                       action === 'complete'
                         ? '请根据上下文补全这里的内容，保留原来的缩进。'
                         : actionPrompt(action, promptOverrides, selected),
+                      action,
                     )
                   }
                 >
@@ -323,228 +575,279 @@ export function Agent({ ref, doc, selection, viewRef, onClose, files, trigger, p
           </div>
         </div>
       ) : (
-        <div className="messages">
+        <div
+          className="messages"
+          ref={messages}
+          onClick={(event) => {
+            const link = event.target.closest('a[data-href]')
+            if (!link) return
+            event.preventDefault()
+            followLink(resolveLink(link, { files }, doc), notify, onNavigate)
+          }}
+          onScroll={(e) => {
+            const el = e.currentTarget
+            following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 36
+            setAway(!following.current)
+          }}
+        >
           {session.map((item, i) => (
-            <section key={i}>
-              {item.context && (
+            <section key={item.job ?? i}>
+              <p className="question">{item.q}</p>
+              {(desktop || item.context) && (
                 <details className="sent-context">
-                  <summary>
-                    <MapPin size={13} />
-                    {item.context.kind} · {item.context.label}
+                  <summary title="查看发送内容">
+                    <Paperclip size={12} />
+                    <span>{item.citation || '查看发送内容'}</span>
+                    <ChevronDown size={12} />
                   </summary>
                   <div>{item.prompt}</div>
                 </details>
               )}
-              <p className="question">{item.q}</p>
               <div className="sender">
-                <Sparkles className="purple" size={16} />
-                {item.model} · 示例回复
+                <span className="agent-mark" data-agent={provider[item.model]}>
+                  <AgentIcon name={item.model} />
+                </span>
+                <strong>{item.model}</strong>
+                {desktop ? (
+                  <small title={permissions[item.options.permission][0]}>
+                    {[
+                      item.options.model,
+                      item.options.effort && effortName(item.options.effort),
+                      item.options.permission !== permission && permissions[item.options.permission][0],
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
+                ) : (
+                  <small>示例回复</small>
+                )}
+                {item.reply && <CopyReply reply={item.reply} notify={notify} />}
               </div>
-              <p>
-                {item.reply ||
-                  (item.source
-                    ? '当前是交互演示，尚未连接本地 Agent。'
-                    : '当前是交互演示，尚未连接本地 Agent。可以用「山野漫游计划」试试总结、润色或续写。')}
-              </p>
-              {item.reply && (
-                <div className="reply-actions">
-                  {item.applied ? (
-                    <span>已应用</span>
-                  ) : item.context ? (
-                    resolveTarget(viewRef.current, item.context.id) ? (
-                      <button onClick={() => applySuggestion(item)}>
-                        {item.append
-                          ? '在选区后插入'
-                          : item.context.paragraph
-                            ? '替换当前段落'
-                            : item.context.text
-                              ? '替换选区'
-                              : '插入原位置'}
-                      </button>
-                    ) : (
-                      <span>原位置已变更</span>
-                    )
-                  ) : (
-                    <button
-                      onClick={() => {
-                        insertText(viewRef.current, '\n\n' + item.reply, {
-                          from: doc.text.length,
-                          to: doc.text.length,
-                        })
-                      }}
-                    >
-                      追加到文末
-                    </button>
-                  )}
-                  {item.selected &&
-                    doc.text.slice(item.selected.from, item.selected.to) === item.captured && (
-                      <button onClick={() => insertText(viewRef.current, item.reply, item.selected)}>
-                        替换选区
-                      </button>
-                    )}
-                  <button
-                    title="复制回复"
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(item.reply)
-                      setCopied(i)
-                    }}
-                  >
-                    {copied === i ? <Check /> : <Copy />}
-                  </button>
-                </div>
+              {desktop ? (
+                <LocalReply
+                  item={item}
+                  chat={chat}
+                  doc={doc}
+                  viewRef={viewRef}
+                  projectId={projectId}
+                  last={
+                    i === session.length - 1 &&
+                    !busy &&
+                    !needsSave &&
+                    !invalid &&
+                    permission === item.options.permission
+                  }
+                  visitFile={visitFile}
+                  files={files}
+                  clear={(anchor) => {
+                    if (anchor && anchor === chat.snapshot().targetId) removeReference()
+                  }}
+                />
+              ) : (
+                <DemoReply
+                  item={item}
+                  chat={chat}
+                  viewRef={viewRef}
+                  doc={doc}
+                  removeReference={removeReference}
+                />
               )}
             </section>
           ))}
         </div>
       )}
-      <div className="composer">
-        {panel === 'ref' && (
-          <Menu className="ref-list" label="引用笔记" close={() => setPanel('')}>
-            <b className="menu-label">引用文件 · {doc.project}</b>
-            {files.map((file) => (
-              <button
-                role="menuitemradio"
-                aria-checked={!selected && !targetId && file === context}
-                key={file.path}
-                title={file.path}
-                onClick={() => attach(file)}
-              >
-                <FileIcon filename={file.filename} />
-                <span className="ref-label">
-                  <strong>{file.filename}</strong>
-                  <small>{file.folder || '根目录'}</small>
-                </span>
-                {!selected && !targetId && file === context && <Check className="tick" size={16} />}
-              </button>
-            ))}
-          </Menu>
+      <div className="agent-dock" hidden={!agents.length && !busy}>
+        {away && hasMessages && (
+          <button title="回到最新回复" className="jump-reply" onClick={latest}>
+            <ArrowDown size={15} />
+          </button>
         )}
-        {panel === 'model' && (
-          <Menu className="model-list" label="本地 Agent" close={() => setPanel('')}>
-            <b className="menu-label">
-              本地 Agent <span className="demo-tag">演示</span>
-            </b>
-            {agents.map((m) => (
-              <button
-                key={m}
-                role="menuitemradio"
-                aria-checked={model === m}
-                onClick={() => {
-                  setModel(m)
-                  setPanel('')
-                }}
-              >
-                <AgentIcon name={m} />
-                {m}
-                {model === m && <Check className="tick" size={16} />}
-              </button>
-            ))}
-          </Menu>
+        {direct && (
+          <div className="agent-root" data-permission={permission} title={permissions[permission][1]}>
+            <FolderOpen size={13} />
+            <span>{doc.project}</span>
+            <small>{permission === 'full' ? '可操作项目外文件和运行命令' : '项目根目录'}</small>
+          </div>
         )}
-        {panel === 'target' && target && (
-          <PromptPreview
-            prompt={agentRequest(question, target, refText, selected ? doc : context).prompt}
-            onClose={() => setPanel('')}
-          />
+        {(programError || (installed && !installed.available)) && (
+          <button className="agent-missing" onClick={() => choose(false)}>
+            {programError || '未找到 ' + model + '，选择程序'}
+          </button>
         )}
-        {targetId ? (
-          <div className="pinned-context">
-            <div className="pin-label">
-              <MapPin size={14} />
-              {target ? (
-                <button title="查看发送内容" onClick={() => setPanel('target')}>
-                  <span>{doc.filename}</span>
-                  {target.label}
-                  <ChevronRight size={12} />
+        <div className="composer">
+          {panel === 'ref' && (
+            <Menu className="ref-list" label="引用笔记" close={() => setPanel('')}>
+              <b className="menu-label">引用文件 · {doc.project}</b>
+              {files.map((file) => (
+                <button
+                  role="menuitemradio"
+                  aria-checked={!selected && !targetId && file === context}
+                  key={file.path}
+                  title={file.path}
+                  onClick={() => attach(file)}
+                >
+                  <FileIcon filename={file.filename} />
+                  <span className="ref-label">
+                    <strong>{file.filename}</strong>
+                    <small>{file.folder || '根目录'}</small>
+                  </span>
+                  {!selected && !targetId && file === context && <Check className="tick" size={16} />}
                 </button>
-              ) : (
-                <span>引用位置已改动，请在正文用 {trigger} 重新选择</span>
-              )}
-              <button title="移除引用" onClick={removeReference}>
-                <X size={13} />
-              </button>
-            </div>
-            {target && (
-              <button className="pin-sample" onClick={() => setPanel('target')} title="查看发送内容">
-                {target.text ? (
-                  <span>{target.text}</span>
-                ) : (
-                  <>
-                    <span>{target.before.slice(-10).replace(/^[，。！？、]+/, '')}</span>
-                    <i />
-                    <span>{target.after.slice(0, 10)}</span>
-                    {!target.before && !target.after && '文稿开头'}
-                  </>
+              ))}
+            </Menu>
+          )}
+          {panel === 'target' && (!targetId || target) && (
+            <PromptPreview
+              model={model}
+              followUp={session.length > 0}
+              permission={permission}
+              project={doc.project}
+              prompt={request().prompt}
+              onClose={() => setPanel('')}
+            />
+          )}
+          <div className="compose-references">
+            {targetId ? (
+              <div className="pinned-context">
+                <div className="pin-label">
+                  <MapPin size={14} />
+                  {target ? (
+                    <button title="查看发送内容" onClick={() => setPanel('target')}>
+                      <span>{doc.filename}</span>
+                      {target.label}
+                      <ChevronRight size={12} />
+                    </button>
+                  ) : (
+                    <span>引用位置已改动，请在正文用 {trigger} 重新选择</span>
+                  )}
+                  <button title="移除引用" onClick={removeReference}>
+                    <X size={13} />
+                  </button>
+                </div>
+                {target && (
+                  <button className="pin-sample" onClick={() => setPanel('target')} title="查看发送内容">
+                    {target.text ? (
+                      <span>{target.text}</span>
+                    ) : (
+                      <>
+                        <span>{target.before.slice(-10).replace(/^[，。！？、]+/, '')}</span>
+                        <i />
+                        <span>{target.after.slice(0, 10)}</span>
+                        {!target.before && !target.after && '文稿开头'}
+                      </>
+                    )}
+                  </button>
                 )}
+              </div>
+            ) : (
+              (selected || context) && (
+                <div className="context">
+                  <button title="预览引用" onClick={() => setPanel('target')}>
+                    {selected ? <TextQuote /> : <FileIcon filename={context?.filename || doc.filename} />}
+                    <span>{selected ? '所选文字' : context.path}</span>
+                    {(selected || desktop) && (
+                      <small>{selected ? refText.length + ' 字' : direct ? '路径' : '全文'}</small>
+                    )}
+                  </button>
+                  <button title="移除引用" onClick={removeReference}>
+                    <X />
+                  </button>
+                </div>
+              )
+            )}
+            <button
+              className="ico attach-note"
+              title="引用笔记"
+              aria-haspopup="menu"
+              aria-expanded={panel === 'ref'}
+              onClick={() => setPanel(panel === 'ref' ? '' : 'ref')}
+            >
+              <AtSign />
+            </button>
+          </div>
+          <textarea
+            ref={input}
+            rows="2"
+            value={question}
+            onChange={(e) => {
+              chat.set({ question: e.target.value })
+              if (e.target.value.endsWith('@')) setPanel('ref')
+            }}
+            aria-label="发给 Agent 的消息"
+            placeholder={
+              target
+                ? structured
+                  ? '想对这里的源码做什么？'
+                  : selected
+                    ? '想怎么修改这段文字？'
+                    : '想在这里写点什么？'
+                : '输入消息，@ 引用文件…'
+            }
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                submit()
+              }
+              if (e.key === 'Escape') setPanel('')
+            }}
+          />
+          <div className="compose-actions">
+            {desktop && !direct && editable && (
+              <label className="agent-mode" title="回复方式">
+                <select
+                  aria-label="回复方式"
+                  value={currentMode}
+                  onChange={(e) => chat.set({ mode: e.target.value })}
+                >
+                  <option value="ask">提问</option>
+                  <option value="replace">改写</option>
+                  <option value="append">续写</option>
+                </select>
+                <ChevronDown size={12} />
+              </label>
+            )}
+            {desktop && model && (
+              <AgentModelControls name={model} prefs={prefs} busy={busy} panel={panel} setPanel={setPanel} />
+            )}
+            <div className="fill" />
+            {busy ? (
+              <button
+                className="send"
+                aria-label="停止回复"
+                title="停止回复"
+                disabled={session.at(-1)?.status !== 'running'}
+                onClick={() => chat.stop()}
+              >
+                <Square size={13} fill="currentColor" />
+              </button>
+            ) : (
+              <button
+                className={needsSave ? 'send save-agent' : 'send'}
+                disabled={invalid || (desktop && !question.trim())}
+                aria-label={desktop ? (needsSave ? '保存并发送给 ' : '发送给 ') + model : '发送演示消息'}
+                onClick={() => (question.trim() ? submit(true) : input.current.focus())}
+              >
+                {needsSave ? '保存并发送' : <ArrowUp size={19} strokeWidth={2.2} />}
               </button>
             )}
           </div>
-        ) : (
-          (selected || context) && (
-            <button className="context" title="移除引用" onClick={removeReference}>
-              {selected ? <TextQuote /> : <FileIcon filename={context?.filename || doc.filename} />}
-              <span>{selected ? '所选文字 · ' + refText.length + ' 字' : context.path}</span>
-              <X />
-            </button>
-          )
-        )}
-        <textarea
-          ref={input}
-          rows="2"
-          value={question}
-          onChange={(e) => {
-            setQuestion(e.target.value)
-            if (e.target.value.endsWith('@')) setPanel('ref')
-          }}
-          aria-label="发给 Agent 的消息"
-          placeholder={
-            target
-              ? structured
-                ? '想对这里的源码做什么？'
-                : selected
-                  ? '想怎么修改这段文字？'
-                  : '想在这里写点什么？'
-              : '输入消息，@ 引用文件…'
-          }
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              submit()
-            }
-            if (e.key === 'Escape') setPanel('')
-          }}
-        />
-        <div className="compose-actions">
-          <button
-            className="model"
-            title="选择本地 Agent"
-            aria-haspopup="menu"
-            aria-expanded={panel === 'model'}
-            onClick={() => setPanel(panel === 'model' ? '' : 'model')}
-          >
-            <AgentIcon name={model} />
-            {model}
-            <ChevronDown size={13} />
-          </button>
-          <div className="fill" />
-          <button
-            className="ico"
-            title="引用笔记"
-            aria-haspopup="menu"
-            aria-expanded={panel === 'ref'}
-            onClick={() => setPanel(panel === 'ref' ? '' : 'ref')}
-          >
-            <AtSign />
-          </button>
-          <button
-            className="send"
-            disabled={!!targetId && !target}
-            aria-label="发送演示消息"
-            onClick={() => (question.trim() ? submit() : input.current.focus())}
-          >
-            <ArrowUp size={19} strokeWidth={2.2} />
-          </button>
         </div>
+        {desktop && (
+          <div className="agent-scope">
+            <span>
+              <Cloud size={13} />
+              可能调用云端模型
+            </span>
+            <button
+              title="查看发送内容与权限"
+              onClick={() => setPanel('target')}
+              disabled={!!targetId && !target}
+            >
+              <Eye size={13} />
+              预览发送内容
+            </button>
+          </div>
+        )}
       </div>
     </aside>
   )

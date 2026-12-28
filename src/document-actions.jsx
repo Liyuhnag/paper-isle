@@ -48,7 +48,9 @@ export function PictureDialog({ view, range, doc, images, storage, projectHasClo
   const [entry, setEntry] = useState(null)
   const file = entry?.file
   const [path, setPath] = useState('')
-  const [caption, setCaption] = useState(range.manual ? view.state.sliceDoc(range.from, range.to) : '')
+  const [caption, setCaption] = useState(
+    range.replaceImage ? range.caption : range.manual ? view.state.sliceDoc(range.from, range.to) : '',
+  )
   const [error, setError] = useState('')
   const source = file || pictureSource({ images, folder: doc.folder, cover: doc.cover }, path.trim())
   const src = useObjectURL(source)
@@ -64,12 +66,19 @@ export function PictureDialog({ view, range, doc, images, storage, projectHasClo
   function submit(event) {
     event.preventDefault()
     if (!path.trim()) return
+    if (range.snapshot && (range.snapshot !== view.state.doc || !view.dom.isConnected))
+      return setError('原文已变化，请重新选择图片位置。')
     const href = entry ? attachImages([entry])[0] : path.trim()
     close()
     insertPictures(view, range, [{ path: href, caption }])
   }
   return (
-    <Dialog title="插入图片" icon={ImagePlus} kind="picture" close={close}>
+    <Dialog
+      title={range.replaceImage ? '替换图片' : '插入图片'}
+      icon={ImagePlus}
+      kind="picture"
+      close={close}
+    >
       <form
         onSubmit={submit}
         onPaste={(e) => {
@@ -143,7 +152,7 @@ export function PictureDialog({ view, range, doc, images, storage, projectHasClo
             取消
           </button>
           <button type="submit" disabled={!path.trim() || !!error}>
-            插入
+            {range.replaceImage ? '替换' : '插入'}
           </button>
         </div>
       </form>
@@ -328,6 +337,14 @@ function LinkPreview({ link, follow, edit, hold, hide }) {
   )
 }
 
+export function followLink(item, notify, onNavigate) {
+  if (item.error) return notify(item.title)
+  if (item.external) {
+    if (desktop) desktop.external(item.href).catch(() => notify('无法打开链接'))
+    else window.open(item.href, '_blank', 'noopener,noreferrer')
+  } else onNavigate(item.target, item.offset)
+}
+
 export function useDocumentActions({
   project,
   doc,
@@ -372,11 +389,7 @@ export function useDocumentActions({
   }, [doc.id, doc.text, live])
   function follow(item) {
     clear()
-    if (item.error) return notify(item.title)
-    if (item.external) {
-      if (desktop) desktop.external(item.href).catch(() => notify('无法打开链接'))
-      else window.open(item.href, '_blank', 'noopener,noreferrer')
-    } else onNavigate(item.target, item.offset)
+    followLink(item, notify, onNavigate)
   }
   function edit(element) {
     const view = viewRef.current
@@ -425,15 +438,22 @@ export function useDocumentActions({
     event.stopPropagation()
     const view = viewRef.current
     const pos = drop ? view.posAtCoords({ x: event.clientX, y: event.clientY }) : null
-    const paths = attachImages(prepareImages(project.images, files, !drop, project.storage))
+    addImages(files, pos == null ? view.state.selection.main : { from: pos, to: pos }, !drop)
+  }
+  function addImages(files, range, pasted = true) {
+    const paths = attachImages(prepareImages(project.images, files, pasted, project.storage))
     insertPictures(
-      view,
-      pos == null ? view.state.selection.main : { from: pos, to: pos },
+      viewRef.current,
+      range,
       files.map((file, i) => ({ path: paths[i], caption: captionOf(file) })),
     )
   }
   return {
     intercept,
+    clear,
+    setPicture,
+    addImages,
+    follow,
     events: {
       onClickCapture: activate,
       onMouseOver: show,
@@ -456,7 +476,11 @@ export function useDocumentActions({
     },
     overlay: (
       <>
-        {picture && <Viewer picture={picture} close={() => setPicture(null)} />}
+        {picture?.file ? (
+          <ProjectPicture {...picture} close={() => setPicture(null)} />
+        ) : (
+          picture && <Viewer picture={picture} close={() => setPicture(null)} />
+        )}
         {link && <LinkPreview link={link} follow={follow} edit={edit} hold={hold} hide={hide} />}
       </>
     ),

@@ -22,7 +22,14 @@ case "$2" in
   view) cat draft ;;
   create) echo true > draft ;;
   upload) test -s "$4"; test -s "$5"; test -f ready ;;
-  edit) echo false > draft ;;
+  edit)
+    if [[ "$4" == --title ]]; then
+      test "$6" = --notes-file
+      test "$7" = -
+      printf '%s' "$5" > published-title
+      cat > published-body
+    fi
+    echo false > draft ;;
   *) exit 2 ;;
 esac
 MOCK
@@ -52,3 +59,17 @@ test "$(cat draft)" = false
 test "$(git rev-list -1 "$TAG")" = "$GITHUB_SHA"
 test "$(tr '\n' ' ' < calls)" = 'view create upload view upload edit view '
 echo 'Verified publication guards, interrupted upload, retry and duplicate prevention'
+
+# Simulate a manually triggered minor release with an approved changelog.
+export TAG=v0.2.0 BUMP=minor GITHUB_EVENT_NAME=workflow_dispatch GITHUB_RUN_ID=124
+rm draft
+mkdir -p docs/releases
+printf '# 纸屿 v0.2.0 · 测试版本\n\n## 变化\n\n- 项目同步\n' > "docs/releases/$TAG.md"
+archive="Paper-Isle-$TAG-macOS-arm64.zip"
+zip -q "artifacts/$archive" package.json
+(cd artifacts; shasum -a 256 "$archive" > "$archive.sha256")
+bash publish-release.sh
+test "$(cat published-title)" = '纸屿 v0.2.0 · 测试版本'
+tail -n +3 "docs/releases/$TAG.md" | cmp - published-body
+test "$(cat draft)" = false
+echo 'Verified manual minor release with approved title and notes'
