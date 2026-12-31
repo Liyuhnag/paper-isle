@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#ffffff" id="theme-meta">
   <title>纸屿 Paper Isle - 读有所思，写有所成。</title>
-  <meta name="description" content="纸屿是一款开源、本地优先的个人读写工具，融合 Markdown 写作、沉浸式阅读与本机 AI 协作。基于 Rust + Tauri 2 与 CodeMirror 6 构建，直连本机 Codex 与 Claude Code。">
+  <meta name="description" content="纸屿是一款开源、本地优先的个人读写工作台：以 Rust 与原生 WebKit 打造比 Typora 更丝滑的写作体感，直连本机 Codex 与 Claude Code 协作推敲，并延伸至沉浸式跨设备阅读。">
   <link rel="canonical" href="https://liyuhnag.github.io/paper-isle/">
   <meta property="og:title" content="纸屿 Paper Isle · 读有所思，写有所成。">
-  <meta property="og:description" content="开源、本地优先的 Markdown 写作与阅读工作台，直连本机 Codex 与 Claude Code 协作改稿。">
+  <meta property="og:description" content="比 Typora 更丝滑的写作体感，开源本地优先的 Markdown 读写与本机 AI 协作工作台。">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:url" content="https://liyuhnag.github.io/paper-isle/">
@@ -87,7 +87,7 @@
       <div class="wrap-wide">
         <p class="tagline hero-kicker">纸屿 Paper Isle</p>
         <h1 class="hero-display" id="hero-title">读有所思，写有所成。</h1>
-        <p class="lead hero-sub">开源、本地优先的 Markdown 写作与沉浸阅读工作台。</p>
+        <p class="lead hero-sub">比 Typora 更丝滑的写作体感，与最懂你的本机 AI 协作工作台。</p>
         <div class="cta-row">
           <a class="pill store-hero" href="https://github.com/Liyuhnag/paper-isle/releases/download/v0.2.0/Paper-Isle-v0.2.0-macOS-arm64.zip">下载 Mac 版</a>
           <a class="pill secondary" href="demo/" target="_blank" rel="noopener" aria-label="在新标签页在线体验纸屿，AI 使用示例回复">在线体验</a>
@@ -99,14 +99,14 @@
             <span class="circle hint"><svg class="i" aria-hidden="true"><use href="#zoom"/></svg></span>
           </button>
         </div>
-        <p class="fine-print hero-meta mono">v0.2.0 · Rust + Tauri 2 · macOS 13 及以上 · Apple 芯片</p>
+        <p class="fine-print hero-meta mono">v0.2.0 开源免费 · Rust + Tauri 2 原生内核 · 零 Electron 负担 · macOS 13+ Apple 芯片</p>
       </div>
     </section>
 
     <!-- 2. Panoramic Highlights Gallery Tile -->
     <section class="tile tile-parchment gallery-section" id="highlights" aria-labelledby="highlights-title">
       <div class="wrap-wide gallery-head reveal">
-        <h2 class="display-lg" id="highlights-title">先睹为快。</h2>
+        <h2 class="display-lg" id="highlights-title"><span class="phrase">天生丝滑，</span><span class="phrase">写读皆入心流。</span></h2>
         <div class="gallery-arrows" aria-label="切换亮点卡片">
           <button type="button" class="circle nav-arrow" id="gal-prev" aria-label="上一张亮点"><svg class="i" aria-hidden="true"><use href="#prev"/></svg></button>
           <button type="button" class="circle nav-arrow" id="gal-next" aria-label="下一张亮点"><svg class="i" aria-hidden="true"><use href="#next"/></svg></button>
@@ -116,9 +116,9 @@
       <div class="gallery-track" id="gallery-track" role="region" aria-roledescription="carousel" aria-label="纸屿核心亮点预览">
         <article class="utility-card gal-card" id="slide-menu">
           <div class="gal-copy">
-            <span class="caption-strong gal-tag mono">AI 协作 · v0.2.0</span>
-            <h3 class="display-md">选中即润色，边界由你定。</h3>
-            <p class="body-copy">划出正文任意一段，按 <kbd>⌘ J</kbd> 或右键唤起本机 Codex 与 Claude Code，发送前可完整预览上下文。</p>
+            <span class="caption-strong gal-tag mono">极速响应 · 选区即 AI · v0.2.0</span>
+            <h3 class="display-md">比 Typora 更丝滑的写作体感。</h3>
+            <p class="body-copy">以 Rust 与原生 WebKit 驱动即时排版，启动轻若无物，告别 Electron 卡顿。划过任意段落，按 <kbd>⌘ J</kbd> 或右键即刻唤起本机 Codex 与 Claude Code，落笔与润色一气呵成。</p>
           </div>
           <button type="button" class="gal-shot photo" data-zoom aria-label="放大查看选区 AI 快捷菜单">
             <img src="assets/menu.webp" srcset="assets/menu.webp 840w, assets/menu@2x.webp 1280w" sizes="(max-width: 734px) 88vw, 940px" width="1280" height="800" loading="lazy" alt="浅色模式下，纸屿选中一句话后弹出询问 Agent 与润色文字菜单。">
@@ -128,9 +128,9 @@
 
         <article class="utility-card gal-card" id="slide-agent">
           <div class="gal-copy">
-            <span class="caption-strong gal-tag mono">只读建议 · v0.2.0</span>
-            <h3 class="display-md">和 AI 一起，推敲每一句。</h3>
-            <p class="body-copy">通过本地 stdio 直连本机命令行 Agent。改写建议与原句并排对照，逐处采纳后再按 <kbd>⌘ S</kbd> 写回本地文件。</p>
+            <span class="caption-strong gal-tag mono">本机 Agent 协同 · 只读守界 · v0.2.0</span>
+            <h3 class="display-md">把顶级编程 Agent，化作你的私人文字编辑。</h3>
+            <p class="body-copy">经本地 stdio 零中转直连 Codex 与 Claude Code，无需二次订阅。每处改写都在原文旁清晰对照，由你逐句斟酌采纳，按下 <kbd>⌘ S</kbd> 之前绝不越权落盘。</p>
           </div>
           <button type="button" class="gal-shot photo" data-zoom aria-label="放大查看 Agent 润色对照界面">
             <img src="assets/agent.webp" srcset="assets/agent.webp 960w, assets/agent@2x.webp 1920w" sizes="(max-width: 734px) 88vw, 940px" width="1280" height="762" loading="lazy" alt="深色模式下，纸屿在原文旁展示选段和 Agent 的润色示例。">
@@ -140,9 +140,9 @@
 
         <article class="utility-card gal-card" id="slide-write">
           <div class="gal-copy">
-            <span class="caption-strong gal-tag mono">Markdown 写作 · v0.2.0</span>
-            <h3 class="display-md">落笔，就有好排版。</h3>
-            <p class="body-copy">直接打开本地文件夹，支持中文拼音 <kbd>/</kbd> 命令、表格列宽拖拽、YAML/XML 大纲与源码秒切，不建私有库。</p>
+            <span class="caption-strong gal-tag mono">无感排版 · 原生工程质感 · v0.2.0</span>
+            <h3 class="display-md">灵感不曾停顿，排版早已就位。</h3>
+            <p class="body-copy">直读本地磁盘文件夹，拒绝封闭私有库。中文拼音 <kbd>/</kbd> 斜杠命令盲打即出，表格列宽随手拖拽，YAML/XML 大纲与 Markdown 源码毫秒切换，让思维始终停留在字里行间。</p>
           </div>
           <button type="button" class="gal-shot photo" data-zoom aria-label="放大查看 Markdown 即时排版界面">
             <img src="assets/write.webp" srcset="assets/write.webp 960w, assets/write@2x.webp 1920w" sizes="(max-width: 734px) 88vw, 940px" width="1280" height="762" loading="lazy" alt="纸屿正在编辑京都散步地图，展示标题、引用与列表的即时排版。">
@@ -152,9 +152,9 @@
 
         <article class="utility-card gal-card" id="slide-read">
           <div class="gal-copy">
-            <span class="caption-strong gal-tag mono">沉浸阅读 · Mac 开发版</span>
-            <h3 class="display-md">沉浸阅读，随手记下所思。</h3>
-            <p class="body-copy">Mac 开发版支持 Markdown、PDF 与 TXT 划线、写想法和只读 AI 问答。批注独立保存，原文始终保持干净。</p>
+            <span class="caption-strong gal-tag mono">沉浸阅读 · 思考沉淀 · Mac 开发版</span>
+            <h3 class="display-md">像捧起一本纸书，沉浸读完每一篇。</h3>
+            <p class="body-copy">Mac 开发版原生支持 Markdown、PDF 与 TXT 沉浸阅读。随时划线、写下所思、向本机 AI 发起只读追问；所有批注与原文物理分离，让文稿始终纤尘不染。</p>
           </div>
           <button type="button" class="gal-shot photo" data-zoom aria-label="放大查看 Mac 开发版阅读模式">
             <img src="assets/read.webp" srcset="assets/read.webp 960w, assets/read@2x.webp 1920w" sizes="(max-width: 734px) 88vw, 940px" width="1280" height="762" loading="lazy" alt="Mac 开发版的阅读界面，文中有一句划线，旁边是摘录和阅读笔记。">
@@ -175,8 +175,8 @@
     <section class="tile tile-light studio-section" id="studio" aria-labelledby="studio-title">
       <div class="wrap-mid">
         <div class="studio-head reveal">
-          <h2 class="display-lg" id="studio-title">四套纸面，由你定调。</h2>
-          <p class="lead-airy section-lead">内置霞鹜文楷与四套明暗纸面。切换纸张配色，试试 <kbd>/</kbd> 命令即时排版，或点按润色体验逐处审阅。</p>
+          <h2 class="display-lg" id="studio-title">四套纸面，为长文而调校。</h2>
+          <p class="lead-airy section-lead">内置霞鹜文楷与四套明暗纸张配色，让屏幕拥有印刷品般的呼吸感。切换纸面、体验中文 <kbd>/</kbd> 命令盲打，或点按润色感受本机 AI 逐句推敲。</p>
         </div>
 
         <div class="utility-card paper-stage reveal" id="paper-stage" data-paper-theme="wisteria" data-view="doc">
@@ -246,11 +246,11 @@
     <!-- 4. Cross-Device iPhone Hardware Tile -->
     <section class="tile tile-parchment iphone-section" id="iphone" aria-labelledby="iphone-title">
       <div class="wrap-mid">
-        <p class="caption-strong kicker">iPhone 版 · 个人首版规划中</p>
-        <h2 class="display-lg" id="iphone-title">做自己文章的第一位读者。</h2>
-        <p class="lead-airy section-lead">在 Mac 写完放上书架，出门在 iPhone 翻页批注。按 <kbd>⌘ S</kbd> 只保存本地原稿，手动「更新到书架」才同步阅读版。</p>
+        <p class="caption-strong kicker">跨设备读写闭环 · iPhone 版规划中</p>
+        <h2 class="display-lg" id="iphone-title">成为自己作品的第一位读者。</h2>
+        <p class="lead-airy section-lead">在 Mac 上潜心雕琢，一键推上私人书架，出门在 iPhone 上以读者视角翻页审读。按 <kbd>⌘ S</kbd> 自由迭代原稿，绝不打扰书架上的稳定试读版。</p>
         <div class="cta-row compact-top">
-          <button type="button" class="text-link" data-open="roadmap">了解跨设备读写计划 <svg class="i" aria-hidden="true"><use href="#next"/></svg></button>
+          <button type="button" class="text-link" data-open="roadmap">探索跨设备读写架构 <svg class="i" aria-hidden="true"><use href="#next"/></svg></button>
         </div>
 
         <div class="phones-wrap reveal" id="phones-wrap" data-focus="0">
@@ -266,19 +266,19 @@
         <div class="phone-steps reveal">
           <button type="button" class="phone-step active" data-step="0">
             <h3 class="body-strong">私人书架</h3>
-            <p class="caption">EPUB、TXT 与加入书架的文稿自动同步，Wi-Fi 缓存全书架，出门离线随时读。</p>
+            <p class="caption">EPUB、TXT 与定版文稿随身同行。Wi-Fi 静默缓存全书架，地铁与航班上照样离线流畅翻页。</p>
           </button>
           <button type="button" class="phone-step" data-step="1">
-            <h3 class="body-strong">沉浸翻页</h3>
-            <p class="caption">默认翻页排版，选中即划线与写想法。批注独立保存，回到 Mac 可按条勾选修订。</p>
+            <h3 class="body-strong">沉浸审读</h3>
+            <p class="caption">媲美纸书的翻页节奏，划过即划线、写想法。批注独立留存，回到 Mac 勾选即可交付 Agent 修订。</p>
           </button>
           <button type="button" class="phone-step" data-step="2">
-            <h3 class="body-strong">远程问 AI</h3>
-            <p class="caption">经 Cloudflare Tunnel 一次配对连回 Mac，关掉窗口也能随时向本机 Agent 追问。</p>
+            <h3 class="body-strong">随行问 AI</h3>
+            <p class="caption">经 Cloudflare Tunnel 一次安全配对，关掉 Mac 窗口依然直连家中本机 Agent，随时展开只读追问。</p>
           </button>
         </div>
 
-        <p class="fine-print disclaimer">概念预览。iPhone App 与跨设备同步尚未发布。</p>
+        <p class="fine-print disclaimer">概念预览。iPhone App、EPUB 书架与跨设备同步处于个人首版规划阶段，尚未发布。</p>
       </div>
     </section>
 
@@ -286,28 +286,47 @@
     <section class="tile tile-light oss-section" id="opensource" aria-labelledby="oss-title">
       <div class="wrap-wide">
         <div class="oss-head reveal">
-          <p class="caption-strong kicker">开源 · 本地优先</p>
-          <h2 class="display-lg" id="oss-title">你的文字，永远留在硬盘上。</h2>
-          <p class="lead-airy section-lead left">不建云端围墙，不替作者做决定。基于 Rust + Tauri 2 与 CodeMirror 6 构建，原生 WebKit 零 Node 运行时，外部改动自动防覆盖，删文安全移入本地回收目录。</p>
+          <p class="caption-strong kicker">开源透明 · 本地优先架构</p>
+          <h2 class="display-lg" id="oss-title"><span class="phrase">性能直逼原生，</span><span class="phrase">数据只归于你。</span></h2>
+          <p class="lead-airy section-lead left">摒弃笨重的 Electron 与云端围墙。基于 Rust、Tauri 2 与 CodeMirror 6 深度打磨，零 Node 运行时常驻，启动轻若无物；外部冲突智能防护、删文安全移入本地回收目录，每一行代码皆可公开审计。</p>
+        </div>
+
+        <div class="arch-specs reveal" aria-label="纸屿核心技术规格">
+          <div class="arch-item">
+            <strong class="tagline mono">Rust + Tauri 2</strong>
+            <p class="caption">原生 WebKit 内核，告别 Electron 内存膨胀与输入迟滞</p>
+          </div>
+          <div class="arch-item">
+            <strong class="tagline">100% 本地磁盘</strong>
+            <p class="caption">纯正 Markdown 原文，无私有库封装，无云端账号绑定</p>
+          </div>
+          <div class="arch-item">
+            <strong class="tagline">Stdio 零中转</strong>
+            <p class="caption">直连本机 Codex 与 Claude Code，上下文发送前完整可见</p>
+          </div>
+          <div class="arch-item">
+            <strong class="tagline">原生中文打磨</strong>
+            <p class="caption">内置霞鹜文楷与拼音斜杠命令，为中文长文写作量身定制</p>
+          </div>
         </div>
 
         <div class="utility-grid reveal">
           <article class="utility-card spec-card">
             <span class="caption-strong spec-tag active-tag mono">已发布 · v0.2.0</span>
-            <h3 class="body-strong">Mac 写作与 Agent 协作</h3>
-            <p class="body-copy">本地 Markdown 即时排版、源码切换、中文拼音 <code class="mono">/</code> 命令、四套主题、多项目搜索，以及本机 Codex 与 Claude Code 逐处改稿。</p>
+            <h3 class="body-strong">丝滑写作与本机 Agent 协同</h3>
+            <p class="body-copy">比 Typora 更轻快顺手的即时排版体感：Rust 原生内核、拼音 <code class="mono">/</code> 命令、表格列宽拖拽、四套纸面主题，直连本机 Codex 与 Claude Code 对照润色。</p>
             <a class="text-link card-link" href="https://github.com/Liyuhnag/paper-isle/releases">查看 v0.2.0 发布 <svg class="i" aria-hidden="true"><use href="#next"/></svg></a>
           </article>
           <article class="utility-card spec-card">
-            <span class="caption-strong spec-tag mono">Mac 开发版 · 源码可运行</span>
-            <h3 class="body-strong">沉浸阅读与本机笔记</h3>
-            <p class="body-copy">写作中一键切入草稿只读试读，支持 Markdown、PDF 与 TXT 划线、写想法、独立问 AI，以及一键导出 Markdown 笔记。</p>
+            <span class="caption-strong spec-tag mono">Mac 开发版 · 源码可构建</span>
+            <h3 class="body-strong">沉浸阅读与无痕思维批注</h3>
+            <p class="body-copy">写作心流中一键切入只读试读视角，原生支持 Markdown、PDF 与 TXT 沉浸阅读、段落划线、随手记想法、独立 AI 答疑，以及一键导出 Markdown 阅读笔记。</p>
             <a class="text-link card-link" href="https://github.com/Liyuhnag/paper-isle/blob/main/docs/development.md">阅读开发指南 <svg class="i" aria-hidden="true"><use href="#next"/></svg></a>
           </article>
           <article class="utility-card spec-card">
             <span class="caption-strong spec-tag muted-tag mono">个人首版规划中</span>
-            <h3 class="body-strong">统一书架与 iPhone 互联</h3>
-            <p class="body-copy">EPUB 书架、双端翻页统计、原稿与书架双版本快照隔离，以及配对后经 Cloudflare Tunnel 连回 Mac 后台的独立 iPhone App。</p>
+            <h3 class="body-strong">双端书架与随行 AI 闭环</h3>
+            <p class="body-copy">统一 EPUB 书架、跨端翻页进度与阅读统计、原稿与书架双版本快照隔离，以及经 Cloudflare Tunnel 一次配对直连家中 Mac 后台 Agent 的独立 iPhone App。</p>
             <button type="button" class="text-link card-link" data-open="roadmap">查看完整路线 <svg class="i" aria-hidden="true"><use href="#next"/></svg></button>
           </article>
         </div>
@@ -341,7 +360,7 @@ cd paper-isle &amp;&amp; npm ci &amp;&amp; npm start</pre>
       <div class="vista-content reveal">
         <svg class="vista-mark" aria-hidden="true"><use href="#isle"/></svg>
         <h2 class="display-lg" id="vista-title">留出一座安静的纸岛。</h2>
-        <p class="lead-airy vista-sub">安静读完一本书，认真写好一篇文章。</p>
+        <p class="lead-airy vista-sub">比 Typora 更轻快顺手，比传统阅读器更懂思考。安静读完一本书，认真写好一篇文章。</p>
         <div class="cta-row">
           <a class="pill" href="https://github.com/Liyuhnag/paper-isle/releases/download/v0.2.0/Paper-Isle-v0.2.0-macOS-arm64.zip">下载 Mac 版</a>
           <a class="pill secondary on-photo" href="demo/" target="_blank" rel="noopener">在线体验</a>
