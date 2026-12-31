@@ -112,7 +112,9 @@ cargo test --release --manifest-path src-nsh/Cargo.toml local_cli_write_file -- 
 
 ## 发布 macOS 版本
 
-日常开发使用功能分支，向 `main` 提交 PR。PR 只运行 CI 检查，包括 TypeScript 工具、Rust 测试和 NSH 原生窗口测试。测试使用关闭优化的 Cargo `ci` 配置。CD 会在主分支复用同一套检查，确认需要发布后再用 `release` 配置构建并校验安装包，发布到 [GitHub Releases](https://github.com/Liyuhnag/paper-isle/releases)。
+日常开发使用功能分支，向 `main` 提交 PR。PR 只运行 CI 检查，包括 TypeScript 工具、Rust 测试和 NSH 原生窗口测试。测试使用关闭优化的 Cargo `ci` 配置。
+
+CD 在主分支先计算版本号，再运行同一套检查。有待发布版本时，Mac 通过原生测试后会直接用 `release` 配置重新编译、打包并校验，整个流程只申请一次 Mac。Linux 和 macOS 检查都通过后，独立的发布任务才会写入标签并发布到 [GitHub Releases](https://github.com/Liyuhnag/paper-isle/releases)。没有待发布版本时仍会运行检查，跳过打包和发布。
 
 | 触发方式 | 版本变化示例 |
 | --- | --- |
@@ -126,11 +128,11 @@ cargo test --release --manifest-path src-nsh/Cargo.toml local_cli_write_file -- 
 
 正式版本以 `vX.Y.Z` 标签为准。首次发布以项目版本 `0.1.0` 为起点。流水线在构建目录同步 npm 和 Cargo 版本，打包脚本将同一版本写入 Info.plist，主分支的开发版本保持不变。测试和打包全部通过后，流水线给对应提交打标签、上传 Apple Silicon ZIP 和 SHA-256 校验文件，再公开 Release。
 
-### macOS 构建机排队超时
+### Apple Silicon 构建机与排队超时
 
-默认使用 Apple Silicon 构建机。如果 GitHub 提示无法分配 ARM64 构建机且任务没有执行任何步骤，可将仓库 Actions 变量 `PAPER_ISLE_MACOS_INTEL` 设为 `true`，让后续任务改用 `macos-26-intel`。删除该变量即可恢复默认。已经发布的版本不受影响。
+CI 和 CD 默认使用 [GitHub 托管的 Apple Silicon 构建机](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) `macos-15`。任务会检查主机和 Rust 工具链的架构，打包后解压 ZIP，检查应用签名、ARM64 架构、最低系统版本、应用标识和版本号。构建机系统版本不影响应用的最低要求，仍为 macOS 14。
 
-备用模式在 Intel Mac 上运行 Rust 和 NSH 原生测试，再为 `aarch64-apple-darwin` 交叉编译。两种模式都会解压 ZIP，校验应用签名和 ARM64 架构，发布时还会核对版本号。Intel 构建机无法运行 ARM64 应用，使用备用模式时可在 Apple Silicon Mac 上运行 `npm run desktop:test` 和 `npm run desktop:smoke` 补充验证。
+如果 GitHub 无法分配构建机、任务没有执行任何步骤，可将仓库 Actions 变量 `PAPER_ISLE_MACOS_IMAGE` 设为 `macos-26`，再重试失败的任务。删除该变量可恢复默认。两种镜像都使用 ARM64，按系统、Rust 版本和构建配置分开缓存。旧变量 `PAPER_ISLE_MACOS_INTEL` 不再生效。
 
 ## 校验安装包
 

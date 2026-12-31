@@ -21,13 +21,9 @@ concurrency:
   queue: max
 
 jobs:
-  checks:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    uses: ./.github/workflows/ci.yml
-
   plan:
     name: Plan macOS release
-    needs: checks
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -48,79 +44,16 @@ jobs:
           BUMP: ${{ inputs.bump || 'patch' }}
         run: node scripts/release.ts plan "$BUMP" "$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
 
-  package:
-    name: Package macOS release
+  checks:
     needs: plan
-    if: needs.plan.outputs.tag != ''
-    # Restrict the fallback to a hosted Mac. The release target stays arm64.
-    runs-on: ${{ vars.PAPER_ISLE_MACOS_INTEL == 'true' && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: 40
-    env:
-      MACOSX_DEPLOYMENT_TARGET: '14.0'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - *setup-node
-      - name: Install Rust stable
-        id: rust
-        run: |
-          rustup toolchain install stable --profile minimal --target aarch64-apple-darwin
-          rustup default stable
-          echo "version=$(rustc -V | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            src-nsh/target/release
-            src-nsh/target/aarch64-apple-darwin/release
-          key: macos-26-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('src-nsh/Cargo.lock') }}
-          restore-keys: |
-            macos-26-${{ runner.arch }}-${{ steps.rust.outputs.version }}-
-      - name: Stamp build manifests
-        env:
-          TAG: ${{ needs.plan.outputs.tag }}
-        run: node scripts/release.ts stamp "$TAG"
-      - name: Package for Apple Silicon
-        shell: bash
-        run: |
-          if [[ "$RUNNER_ARCH" == X64 ]]; then
-            npm run desktop:package -- --target aarch64-apple-darwin
-          else
-            npm run desktop:package
-          fi
-      - name: Check app signature, architecture and version
-        env:
-          TAG: ${{ needs.plan.outputs.tag }}
-        run: |
-          unzip -tq release/纸屿-macOS-arm64.zip
-          extract=$(mktemp -d "$RUNNER_TEMP/paper-isle.XXXXXX")
-          ditto -x -k release/纸屿-macOS-arm64.zip "$extract"
-          app="$extract/纸屿.app"
-          codesign --verify --deep --strict "$app"
-          lipo "$app/Contents/MacOS/paper-isle" -verify_arch arm64
-          test "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" = "14.0"
-          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = "app.paperisle.editor"
-          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "${TAG#v}"
-          mkdir -p artifacts
-          zip="Paper-Isle-${TAG}-macOS-arm64.zip"
-          cp release/纸屿-macOS-arm64.zip "artifacts/$zip"
-          cd artifacts
-          shasum -a 256 "$zip" > "$zip.sha256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: macos-${{ needs.plan.outputs.tag }}
-          path: artifacts/
-          if-no-files-found: error
-          compression-level: 0
-          overwrite: true
-          retention-days: 7
+    uses: ./.github/workflows/ci.yml
+    with:
+      release_tag: ${{ needs.plan.outputs.tag }}
 
   publish:
     name: Publish GitHub Release
     runs-on: ubuntu-24.04
-    needs: [plan, package]
+    needs: [plan, checks]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.plan.outputs.tag != ''
     timeout-minutes: 10
     permissions:
