@@ -1,6 +1,6 @@
 # 纸屿开发与发布
 
-[返回首页](../README.md) · [使用指南](guide.md) · [CI 检查](../.github/workflows/ci.yml) · [CD 发布](../.github/workflows/release.yml)
+[返回首页](../README.md) · [使用指南](guide.md) · [CI 检查](../.github/workflows/ci.yml) · [本地发布](#发布-macos-版本)
 
 ## 本地开发
 
@@ -25,7 +25,8 @@ MACOSX_DEPLOYMENT_TARGET=14.0 cargo run --locked --release --manifest-path src-n
 | --- | --- |
 | `npm start` | 启动 NSH 原生应用，直接读写选中的本地项目 |
 | `npm run build` 或 `npm run desktop:build` | 构建并签名，输出 `release/纸屿.app` |
-| `npm run desktop:package` | 构建应用并在同一目录生成 ZIP 安装包 |
+| `npm run desktop:package` | 打包当前工作区的开发版，用于本地试用 |
+| `npm run release -- vX.Y.Z` | 从远程主分支打包指定版本，生成 ZIP 和 SHA-256 校验文件 |
 | `npm run desktop:icons` | 更新应用内嵌的 SVG 图标 |
 | `npm test` | 依次运行工具检查、Rust 测试和原生窗口测试 |
 
@@ -69,7 +70,7 @@ git switch --no-track -c fix/table-width origin/main
 在根目录执行 `npm ci` 后，在 Mac 上运行 `npm test`。也可分别验证各部分。
 
 ```sh
-# 严格类型检查、图标一致性、版本计算和发布模拟
+# 严格类型检查、图标一致性、版本校验和发布模拟
 npm run test:tools
 
 # Rust 单元测试和原生窗口测试
@@ -112,27 +113,30 @@ cargo test --release --manifest-path src-nsh/Cargo.toml local_cli_write_file -- 
 
 ## 发布 macOS 版本
 
-日常开发使用功能分支，向 `main` 提交 PR。PR 只运行 CI 检查，包括 TypeScript 工具、Rust 测试和 NSH 原生窗口测试。测试使用关闭优化的 Cargo `ci` 配置。
+GitHub Actions 只在 PR 中检查工具、Rust 和 NSH 原生窗口。合并到 `main` 不会触发桌面应用发布。发布时使用本地 Apple Silicon Mac，无需安装自托管 Runner。
 
-CD 在主分支先计算版本号，再运行同一套检查。有待发布版本时，Mac 通过原生测试后会直接用 `release` 配置重新编译、打包并校验，整个流程只申请一次 Mac。Linux 和 macOS 检查都通过后，独立的发布任务才会写入标签并发布到 [GitHub Releases](https://github.com/Liyuhnag/paper-isle/releases)。没有待发布版本时仍会运行检查，跳过打包和发布。
+先确认待发布的改动已合入 `main`，检查通过，再从[现有版本](https://github.com/Liyuhnag/paper-isle/releases)往上选择一个新的 `vX.Y.Z` 版本号。以下命令任选一种，将示例版本替换为实际版本。
 
-| 触发方式 | 版本变化示例 |
-| --- | --- |
-| 合并 PR 或直接推送到 `main` | `v0.1.0 → v0.1.1` |
-| 手动选择 `minor` | `v0.1.1 → v0.2.0` |
-| 手动选择 `major` | `v0.2.0 → v1.0.0` |
+```sh
+nvm use
 
-要让合并后的检查照常运行、仅手动发布次版本或大版本，可在合并提交标题末尾添加 `[manual release]`，本次合并就不会自动发布修订版。将审核后的发布说明保存为 `docs/releases/vX.Y.Z.md`，首行使用 `# 纸屿 vX.Y.Z · 版本主题`，空一行后写正文。发布时会使用这份标题和正文。没有对应文件时沿用自动生成的说明。
+# 只在本机生成安装包，之后可在 GitHub Releases 页面手动上传
+npm run release -- v0.3.1
 
-手动发布时打开 [CI 检查](../.github/workflows/ci.yml) · [CD 发布](../.github/workflows/release.yml)，点 **Run workflow**，选择 `main` 和升级类型。每次手动运行都会基于当前主分支单独发布一个版本。需要重试失败的任务时，使用原任务的 **Re-run failed jobs**。
+# 或者，本机打包并通过已登录的 GitHub CLI 创建草稿，上传两个附件
+npm run release -- v0.3.1 --draft
+```
 
-正式版本以 `vX.Y.Z` 标签为准。首次发布以项目版本 `0.1.0` 为起点。流水线在构建目录同步 npm 和 Cargo 版本，打包脚本将同一版本写入 Info.plist，主分支的开发版本保持不变。测试和打包全部通过后，流水线给对应提交打标签、上传 Apple Silicon ZIP 和 SHA-256 校验文件，再公开 Release。
+命令会联网获取 `origin/main` 和标签，输出构建所用的提交 SHA。临时目录中只包含该提交的源码，本地分支、未提交文件和开发版本号不受影响。脚本同步 npm 和 Cargo 版本，构建后解压 ZIP，校验签名、ARM64 架构、最低系统版本、应用标识和版本号。首次构建需要编译依赖，后续复用 `.cache/release-target`。
 
-### Apple Silicon 构建机与排队超时
+- **手动上传**时，在 [GitHub Releases](https://github.com/Liyuhnag/paper-isle/releases/new) 创建同名标签，目标选取刚才输出的提交。上传 `release/v0.3.1/` 下的 `Paper-Isle-v0.3.1-macOS-arm64.zip` 和同名的 `.sha256` 文件。
+- **使用草稿**时，脚本会在上传前再次检查主分支和版本号。若有 `docs/releases/vX.Y.Z.md`，首行应为 `# 纸屿 vX.Y.Z · 版本主题`，空一行后写正文。没有对应文件时使用自动生成的说明。上传中断时先检查现有草稿，已生成的文件可以手动补传。
 
-CI 和 CD 默认使用 [GitHub 托管的 Apple Silicon 构建机](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) `macos-15`。任务会检查主机和 Rust 工具链的架构，打包后解压 ZIP，检查应用签名、ARM64 架构、最低系统版本、应用标识和版本号。构建机系统版本不影响应用的最低要求，仍为 macOS 14。
+核对提交、版本、说明和两个附件后，在 GitHub 上点击 **Publish release**。脚本不会自动公开版本。官网的下载链接需要单独更新，详见[官网说明](website.md)。
 
-如果 GitHub 无法分配构建机、任务没有执行任何步骤，可将仓库 Actions 变量 `PAPER_ISLE_MACOS_IMAGE` 设为 `macos-26`，再重试失败的任务。删除该变量可恢复默认。两种镜像都使用 ARM64，按系统、Rust 版本和构建配置分开缓存。旧变量 `PAPER_ISLE_MACOS_INTEL` 不再生效。
+### PR 的 macOS 构建机
+
+CI 默认使用 GitHub 托管的 `macos-26`。如果长时间无法分配机器，可将仓库 Actions 变量 `PAPER_ISLE_MACOS_IMAGE` 设为 `macos-15`，再重试检查。两种镜像均为 Apple Silicon，不影响本地打包。
 
 ## 校验安装包
 

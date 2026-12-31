@@ -4,20 +4,13 @@ run-name: CI · ${{ github.head_ref || github.ref_name }}
 on:
   pull_request:
     branches: [main]
-  workflow_call:
-    inputs:
-      release_tag:
-        description: Empty for checks only. CD supplies a planned tag to package on the same Mac.
-        type: string
-        default: ''
 
 permissions:
   contents: read
 
-# Supersede old PR revisions without cancelling a release that calls CI.
 concurrency:
   group: paper-isle-ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   editor:
@@ -49,10 +42,9 @@ jobs:
   desktop:
     name: macOS · Apple Silicon
     # Only allow GitHub-hosted Apple Silicon images, including for fork PRs.
-    runs-on: ${{ vars.PAPER_ISLE_MACOS_IMAGE == 'macos-26' && 'macos-26' || 'macos-15' }}
-    timeout-minutes: 60
+    runs-on: ${{ vars.PAPER_ISLE_MACOS_IMAGE == 'macos-15' && 'macos-15' || 'macos-26' }}
+    timeout-minutes: 40
     env:
-      RELEASE_TAG: ${{ github.ref == 'refs/heads/main' && inputs.release_tag || '' }}
       MACOSX_DEPLOYMENT_TARGET: '14.0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,41 +87,3 @@ jobs:
         env:
           PAPER_ISLE_SHELF_ONLY: '1'
         run: cargo run --locked --profile ci --manifest-path src-nsh/Cargo.toml --features smoke
-
-      # Keep the optimized build cache separate so PRs never download it.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: env.RELEASE_TAG != ''
-        with:
-          path: src-nsh/target/release
-          key: ${{ steps.rust.outputs.cache }}-release-${{ hashFiles('src-nsh/Cargo.lock') }}
-          restore-keys: |
-            ${{ steps.rust.outputs.cache }}-release-
-      - name: Package and verify Apple Silicon release
-        if: env.RELEASE_TAG != ''
-        shell: bash
-        run: |
-          node scripts/release.ts stamp "$RELEASE_TAG"
-          npm run desktop:package
-          unzip -tq release/纸屿-macOS-arm64.zip
-          extract=$(mktemp -d "$RUNNER_TEMP/paper-isle.XXXXXX")
-          ditto -x -k release/纸屿-macOS-arm64.zip "$extract"
-          app="$extract/纸屿.app"
-          codesign --verify --deep --strict "$app"
-          test "$(lipo -archs "$app/Contents/MacOS/paper-isle")" = arm64
-          test "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" = "14.0"
-          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = "app.paperisle.editor"
-          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "${RELEASE_TAG#v}"
-          mkdir -p artifacts
-          zip="Paper-Isle-${RELEASE_TAG}-macOS-arm64.zip"
-          cp release/纸屿-macOS-arm64.zip "artifacts/$zip"
-          cd artifacts
-          shasum -a 256 "$zip" > "$zip.sha256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: env.RELEASE_TAG != ''
-        with:
-          name: macos-${{ env.RELEASE_TAG }}
-          path: artifacts/
-          if-no-files-found: error
-          compression-level: 0
-          overwrite: true
-          retention-days: 7
