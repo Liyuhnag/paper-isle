@@ -4,7 +4,7 @@
 
 ## 本地开发
 
-在 Apple Silicon Mac 上安装 Node.js 22、Rust stable 和 Xcode Command Line Tools，然后运行以下命令。
+在 macOS 14 及以上的 Apple Silicon Mac 上安装 Node.js 22（22.18.0 或更高的 22.x 版本）、Rust stable（1.97 或更高）和 Xcode Command Line Tools。
 
 ```sh
 git clone https://github.com/Liyuhnag/paper-isle.git
@@ -13,63 +13,77 @@ npm ci
 npm start
 ```
 
-桌面端使用 Rust 和 Tauri 2，编辑区使用 React 和 CodeMirror 6。安装后的应用使用系统 WebKit，无需 Node.js 或本地服务器。
+[原生桌面版](native-desktop.md)用 Rust 编写，窗口、菜单、面板和编辑器使用 [NSH 0.12](https://nsh.dev/zh-CN/docs/rust)。[应用入口](../src-nsh/src/main.rs)注册 PDFKit 和两个 TextKit 原生组件，[工作区](../src-nsh/src/workspace.rs)直接调用文件、存储和助手模块。[即时排版组件](../src-nsh/src/prose.rs) 将 UTF-8 Markdown 范围映射到 TextKit 的 UTF-16 编辑缓冲区，由 [AppKit 文本视图](../src-nsh/mac/Editor.m) 处理文字输入和选区。NSH Editor 负责结构化文件和长文档，TextView 用于并排预览和回复。[分页阅读](../src-nsh/src/book.rs)使用 NSH 的文档解析结果，[书页组件](../src-nsh/mac/Book.m) 用相连的 TextKit 文本容器按实际字形分页。桌面构建无需生成 HTML，不使用 WebView、Node.js 服务或 JavaScript 运行时。
 
-原生命令集中在 [src-tauri/src](https://github.com/Liyuhnag/paper-isle/tree/main/src-tauri/src)，前端通过 [src/desktop.js](https://github.com/Liyuhnag/paper-isle/blob/main/src/desktop.js) 调用。独立的 [desktop](https://github.com/Liyuhnag/paper-isle/tree/main/desktop) 目录用于测试旧版接口。
+只开发原生应用时，可以用 Cargo 直接启动。字体、图标、内置作品和原生组件都在 [src-nsh](../src-nsh) 中，无需安装 npm 依赖。
+
+```sh
+MACOSX_DEPLOYMENT_TARGET=14.0 cargo run --locked --release --manifest-path src-nsh/Cargo.toml
+```
 
 | 命令 | 用途 |
 | --- | --- |
-| `npm start` | 启动桌面应用，直接读写选中的本地项目 |
-| `npm run build` | 生成独立的 `index.html`，可离线打开[示例项目](guide.md#html-预览)，操作只影响页面副本 |
-| `npm run desktop:package` | 在 `release/` 生成「纸屿.app」和对应架构的 ZIP 压缩包 |
+| `npm start` | 启动 NSH 原生应用，直接读写选中的本地项目 |
+| `npm run build` 或 `npm run desktop:build` | 构建并签名，输出 `release/纸屿.app` |
+| `npm run desktop:package` | 构建应用并在同一目录生成 ZIP 安装包 |
+| `npm run desktop:icons` | 更新应用内嵌的 SVG 图标 |
+| `npm test` | 依次运行工具检查、Rust 测试和原生窗口测试 |
+
+## TypeScript 工具
+
+使用 nvm 时，在仓库根目录执行 `nvm install` 和 `nvm use` 可切换到 [.nvmrc](../.nvmrc) 指定的版本。Node 直接执行 `.ts`，相对导入需包含扩展名。类型导入使用 `import type`，类型语法需能被直接擦除。[tsconfig.json](../tsconfig.json) 启用严格检查，覆盖 [工具脚本](../scripts) 和 [原生测试用的模拟 CLI](../src-nsh/examples/claude-smoke.ts)。
+
+[图标脚本](../scripts/native-icons.ts) 从固定版本的 Lucide 静态资源和 [自定义 SVG](../src-nsh/icons) 生成 [art.json](../src-nsh/art.json)。修改图标或升级 Lucide 后，运行 `npm run desktop:icons` 并提交生成结果。Rust 编译时会嵌入这些图标。打包和发布脚本只用 Node 内置模块及系统命令。
 
 ## 运行测试
 
-在项目根目录完成 `npm ci` 后运行以下命令。
+在根目录执行 `npm ci` 后，在 Mac 上运行 `npm test`。也可分别验证各部分。
 
 ```sh
-# Rust 文件操作与存储测试
+# 严格类型检查、图标一致性、版本计算和发布模拟
+npm run test:tools
+
+# Rust 单元测试和原生窗口测试
 npm run desktop:test
-
-# 在 macOS 测试窗口验证编辑、保存、图片粘贴和重新打开项目
 npm run desktop:smoke
-
-# 前端与存储参考实现的回归测试
-npm --prefix desktop ci
-npx playwright install chromium
-npm --prefix desktop test
-npm test
-
-# 版本计算和发布流程测试
-node --test scripts/release.test.mjs
-bash scripts/publish-release.test.sh
 ```
 
-### 验证正文右键菜单
+单独运行 `npm run typecheck` 可以只检查 TypeScript。发布测试使用临时 Git 仓库和模拟的 GitHub 接口，不会创建真实的 GitHub Release。
 
-`npm test` 中的 `scripts/editor-menu.mjs` 验证选区、段落、章节、链接、图片、代码块和表格操作，使用模拟剪贴板，检查写入失败时是否保留原文。桌面端原生测试在独立剪贴板上检查文字和 PNG 读写。`npm run desktop:smoke` 在 WebKit 中验证图片菜单与键盘唤起的章节菜单。
+### 验证原生桌面
 
-### 验证项目刷新
+`npm run desktop:test` 检查 Markdown 位置、换行符、草稿冲突、项目路径和重命名、PDF 只读限制、图片存储和助手协议。
 
-`npm test` 中的 `scripts/reload-project.mjs` 使用独立的模拟项目，检查项目菜单、快捷键、后台项目、草稿保留和读取失败。`npm run desktop:test` 覆盖同内容副本、重命名、硬链接和读取限制。`npm run desktop:smoke` 在打开临时项目后从编辑器外部创建、重命名并移除目录，验证 macOS 文件监听、侧栏同步和手动刷新。
+`npm run desktop:smoke` 启动独立的 NSH 隐藏窗口。测试使用临时应用目录和项目，检查窗口视图树、原生菜单与按键、文稿保存、撤销、图片插入、目录监听、重命名和冲突。通过 NSH 的组件引用验证 Markdown 预览、阅读标记、PDFKit 翻页与书签。[临时 CLI](../src-nsh/examples/claude-smoke.ts) 仅在测试时由 Node 启动，验证流式回答、继续对话、取消、授权和文件刷新，不使用云端凭据。测试入口和模拟交互只随 Cargo 的 `smoke` 功能编译。
 
-### 验证本机 Agent
+原生窗口测试还会点击设置目录、修改触发符和简写、输入自定义提示词、开关拼音检索和助手、切换布局，并核对实际写入的图片路径。测试构建使用内存中的存储配置，避免访问日常使用的钥匙串。
 
-`npm test` 构建桌面前端，使用模拟 IPC 检查接入设置、模型和思考档位、授权、流式回复、文稿隔离、取消与重试、磁盘刷新和草稿冲突。`npm run desktop:test` 检查模型列表、协议、权限与文件更新。`npm run desktop:smoke` 在独立的 WebKit 窗口中用临时 CLI 检查跨进程通信、继续会话、批准写入、新建和刷新文件。这些测试不调用云端模型。
+只验证书页时运行 `PAPER_ISLE_BOOK_ONLY=1 npm run desktop:smoke`。测试以临时文稿检查双栏和单栏重排、原生选区、翻页边界、划线定位、书签和返回创意模式。设置 `PAPER_ISLE_SMOKE_CAPTURES` 为已有目录的绝对路径即可保存各步骤的原生截图。
+
+运行 `PAPER_ISLE_SHELF_ONLY=1 npm run desktop:smoke` 可验证左上角模式菜单、无项目进入书城、检索和收藏、四种格式的批量导入、书签和续读、草稿加入书架及切回后的撤销。测试在临时目录直接向导入处理程序提供路径，无需操作系统文件选择器。
+
+如需检查界面，可把原生测试窗口截图写入独立目录。截图只包含测试应用的窗口。
+
+```sh
+mkdir -p dist/native
+PAPER_ISLE_SMOKE_CAPTURES="$PWD/dist/native" npm run desktop:smoke
+```
+
+### 可选的本机 Agent 联调
 
 以下可选命令会启动真实 CLI。第一条只读取模型列表。第二、三条每次各向两个助手发送一次请求，会消耗额度。第三条在各自独立的临时项目中创建测试文稿并读回校验。
 
 ```sh
-cargo test --release --manifest-path src-tauri/Cargo.toml --lib installed_cli_catalogs -- --ignored --nocapture
-cargo test --release --manifest-path src-tauri/Cargo.toml --lib local_cli_round_trip -- --ignored --nocapture
-cargo test --release --manifest-path src-tauri/Cargo.toml --lib local_cli_write_file -- --ignored --nocapture
+cargo test --release --manifest-path src-nsh/Cargo.toml installed_cli_catalogs -- --ignored --nocapture
+cargo test --release --manifest-path src-nsh/Cargo.toml local_cli_round_trip -- --ignored --nocapture
+cargo test --release --manifest-path src-nsh/Cargo.toml local_cli_write_file -- --ignored --nocapture
 ```
 
 桌面端通过标准输入输出使用 [Codex App Server](https://developers.openai.com/codex/app-server/) 和 [Claude Code 的流式 JSON 接口](https://code.claude.com/docs/en/headless)。本机联调使用 Codex CLI 0.180.0 和 Claude Code 2.1.352。其他版本需要支持相应的模型查询、权限和事件格式。单次提示词上限 512 KiB，请求超时为 5 分钟，最多同时运行 4 个请求。
 
 ## 发布 macOS 版本
 
-日常开发使用功能分支，向 `main` 提交 PR。PR 会运行编辑器回归测试、Rust 测试、WebKit 桌面测试和 macOS 打包验证。合并后，流水线会重新验证实际进入主分支的提交，通过后自动发布到 [GitHub Releases](https://github.com/Liyuhnag/paper-isle/releases)。
+日常开发使用功能分支，向 `main` 提交 PR。PR 会运行 TypeScript 工具检查、Rust 测试、NSH 原生窗口测试和 macOS 打包验证。合并后，流水线会重新验证实际进入主分支的提交，通过后自动发布到 [GitHub Releases](https://github.com/Liyuhnag/paper-isle/releases)。
 
 | 触发方式 | 版本变化示例 |
 | --- | --- |
@@ -81,13 +95,13 @@ cargo test --release --manifest-path src-tauri/Cargo.toml --lib local_cli_write_
 
 手动发布时打开 [CI and Release](https://github.com/Liyuhnag/paper-isle/actions/workflows/release.yml)，点 **Run workflow**，选择 `main` 和升级类型。每次手动运行都会基于当前主分支单独发布一个版本。需要重试失败的任务时，使用原任务的 **Re-run failed jobs**。
 
-正式版本以 `vX.Y.Z` 标签为准。首次发布以项目版本 `0.1.0` 为起点。流水线在构建目录同步 npm、Cargo 和 Tauri 版本，主分支的开发版本保持不变。测试和打包全部通过后，流水线给对应提交打标签、上传 Apple Silicon ZIP 和 SHA-256 校验文件，再公开 Release。
+正式版本以 `vX.Y.Z` 标签为准。首次发布以项目版本 `0.1.0` 为起点。流水线在构建目录同步 npm 和 Cargo 版本，打包脚本将同一版本写入 Info.plist，主分支的开发版本保持不变。测试和打包全部通过后，流水线给对应提交打标签、上传 Apple Silicon ZIP 和 SHA-256 校验文件，再公开 Release。
 
 ### macOS 构建机排队超时
 
 默认使用 Apple Silicon 构建机。如果 GitHub 提示无法分配 ARM64 构建机且任务没有执行任何步骤，可将仓库 Actions 变量 `PAPER_ISLE_MACOS_INTEL` 设为 `true`，让后续任务改用 `macos-26-intel`。删除该变量即可恢复默认。已经发布的版本不受影响。
 
-备用模式在 Intel Mac 上运行 Rust 和 WebKit 测试，再为 `aarch64-apple-darwin` 交叉编译。两种模式都会解压 ZIP，校验应用签名和 ARM64 架构，发布时还会核对版本号。Intel 构建机无法运行 ARM64 应用，使用备用模式时可在 Apple Silicon Mac 上运行 `npm run desktop:test` 和 `npm run desktop:smoke` 补充验证。
+备用模式在 Intel Mac 上运行 Rust 和 NSH 原生测试，再为 `aarch64-apple-darwin` 交叉编译。两种模式都会解压 ZIP，校验应用签名和 ARM64 架构，发布时还会核对版本号。Intel 构建机无法运行 ARM64 应用，使用备用模式时可在 Apple Silicon Mac 上运行 `npm run desktop:test` 和 `npm run desktop:smoke` 补充验证。
 
 ## 校验安装包
 
@@ -99,4 +113,4 @@ shasum -a 256 -c Paper-Isle-v0.1.1-macOS-arm64.zip.sha256
 
 ## 第三方许可
 
-内置字体、配色与图标的许可见 [霞鹜文楷 OFL](https://github.com/Liyuhnag/paper-isle/blob/main/assets/fonts/OFL.txt) 和 [第三方组件说明](../assets/palette/NOTICE.md)。
+打包脚本会将 [霞鹜文楷 OFL](../src-nsh/fonts/OFL.txt)、[Lucide 图标许可](../src-nsh/Lucide-LICENSE.txt)、[拼音库许可](../src-nsh/Pinyin-LICENSE.txt) 和 [书籍导入组件许可](../src-nsh/Books-LICENSES.txt) 复制到应用的 `Contents/Resources/` 中。
