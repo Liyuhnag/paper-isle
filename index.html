@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#f5f5f7">
   <title>纸屿 Paper Isle - 读有所思，写有所成。</title>
   <meta name="description" content="纸屿是一款融合 Markdown 写作、沉浸式阅读与 AI 协作的个人读写工具。在 Mac 上直接编辑本地文稿，与 Codex 或 Claude Code 一起修改文章。">
   <link rel="canonical" href="https://liyuhnag.github.io/paper-isle/">
@@ -32,56 +32,63 @@
     <symbol id="x" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
     <symbol id="next" viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></symbol>
     <symbol id="zoom" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7.2"/><path d="m15.4 15.4 6 6M10 6.8v6.4M6.8 10h6.4"/></symbol>
+    <symbol id="ic-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+    <symbol id="ic-agent" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m8 10 3 2.5L8 15M13 15h3"/></symbol>
+    <symbol id="ic-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6Z"/><path d="m9.2 12.2 2 2 3.8-4.2"/></symbol>
+    <symbol id="ic-note" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5v-13A2.5 2.5 0 0 1 6.5 3Z"/><path d="M9 8h6M9 12h4"/></symbol>
+    <symbol id="ic-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/><path d="m3 17.5 9 5 9-5"/></symbol>
+    <symbol id="ic-sync" viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="10" rx="1.8"/><path d="M2 18h15"/><rect x="17" y="9" width="5" height="9" rx="1.2"/></symbol>
   </svg>
+
   <a class="skip" href="#overview">跳到正文</a>
+
   <header>
-    <nav class="global" aria-label="网站导航">
+    <nav class="topbar" aria-label="纸屿导航">
       <div class="wrap">
         <button id="open-menu" aria-label="打开导航菜单" aria-controls="menu-links" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#menu"/></svg></button>
-        <a href="#overview" class="brand" aria-label="纸屿 Paper Isle 首页"><svg class="i" aria-hidden="true"><use href="#isle"/></svg><span>Paper Isle</span></a>
-        <div id="menu-links">
-          <a href="#overview">Mac 版</a>
-          <a href="#features" data-feature="write">Markdown 写作</a>
-          <a href="#features" data-feature="agent">AI 协作</a>
-          <a href="#features" data-feature="read">沉浸阅读</a>
-          <a href="#iphone">iPhone 计划</a>
-          <a id="guide-link" href="https://github.com/Liyuhnag/paper-isle/blob/main/docs/guide.md">使用指南</a>
-          <a id="releases-link" href="https://github.com/Liyuhnag/paper-isle/releases">更新日志</a>
-          <a href="#support">支持</a>
-        </div>
-        <div class="utilities">
-          <button data-open="finder" aria-label="搜索纸屿官网"><svg class="i" aria-hidden="true"><use href="#search"/></svg></button>
-          <a href="https://github.com/Liyuhnag/paper-isle" aria-label="在 GitHub 查看纸屿仓库"><svg class="i" aria-hidden="true"><use href="#github"/></svg></a>
-        </div>
-      </div>
-    </nav>
-    <nav class="local" aria-label="纸屿产品导航">
-      <div class="wrap">
-        <a class="title" href="#overview">纸屿</a>
-        <div class="section-links">
+        <a href="#overview" class="brand" aria-label="纸屿 Paper Isle 首页"><svg class="i" aria-hidden="true"><use href="#isle"/></svg><span>纸屿</span></a>
+        <div id="menu-links" class="section-links">
           <a href="#overview" aria-current="location">概览</a>
           <a href="#features">功能亮点</a>
-          <a href="#iphone">跨设备读写</a>
+          <a href="#workflow">读写方式</a>
+          <a href="#iphone">跨设备</a>
+          <a href="#principles">设计哲学</a>
           <a href="#support">常见问题</a>
         </div>
-        <a class="pill small" href="https://github.com/Liyuhnag/paper-isle/releases/download/v0.2.0/Paper-Isle-v0.2.0-macOS-arm64.zip" aria-label="下载纸屿 Mac 版 v0.2.0">下载</a>
+        <div class="nav-actions">
+          <button class="icon-btn" data-open="finder" aria-label="搜索纸屿官网"><svg class="i" aria-hidden="true"><use href="#search"/></svg></button>
+          <a class="icon-btn github-btn" id="repo-link" href="https://github.com/Liyuhnag/paper-isle" aria-label="在 GitHub 查看纸屿仓库"><svg class="i" aria-hidden="true"><use href="#github"/></svg></a>
+          <a class="pill small" href="https://github.com/Liyuhnag/paper-isle/releases/download/v0.2.0/Paper-Isle-v0.2.0-macOS-arm64.zip" aria-label="下载纸屿 Mac 版 v0.2.0">下载</a>
+        </div>
       </div>
     </nav>
   </header>
+
   <main>
+    <!-- 1. Hero Pedestal (Pure White) -->
     <section class="tile hero" id="overview" aria-labelledby="hero-title">
+      <div class="hero-mark">
+        <img src="assets/icon.svg" width="56" height="56" alt="" aria-hidden="true">
+        <p class="eyebrow">纸屿 Paper Isle</p>
+      </div>
       <h1 id="hero-title">读有所思，写有所成。</h1>
-      <p class="lead">用 Markdown 写作，和 AI 一起改稿。</p>
+      <p class="lead">用 Markdown 专注写作，和 AI 一起推敲每一句。</p>
       <div class="actions">
         <a class="pill" href="https://github.com/Liyuhnag/paper-isle/releases/download/v0.2.0/Paper-Isle-v0.2.0-macOS-arm64.zip">下载 Mac 版</a>
         <a class="pill outline" href="demo/" target="_blank" rel="noopener" aria-label="在新标签页在线体验纸屿，AI 使用示例回复">在线体验</a>
       </div>
       <button class="mac photo" data-zoom aria-label="放大查看纸屿 Mac 版界面">
-        <img src="assets/laptop.webp" srcset="assets/laptop.webp 1080w, assets/laptop@2x.webp 2508w" sizes="(max-width: 640px) 96vw, (max-width: 1068px) 88vw, 980px" width="1672" height="941" alt="纸屿 Mac 版。左侧是本地文稿，中央是图文并排的山野漫游计划，右侧是 Codex 面板。" fetchpriority="high">
+        <img src="assets/laptop.webp" srcset="assets/laptop.webp 1080w, assets/laptop@2x.webp 2508w" sizes="(max-width: 640px) 96vw, (max-width: 1068px) 88vw, 1020px" width="1672" height="941" alt="纸屿 Mac 版。左侧是本地文稿，中央是图文并排的山野漫游计划，右侧是 Codex 面板。" fetchpriority="high">
+        <span class="circle hint"><svg class="i" aria-hidden="true"><use href="#zoom"/></svg></span>
       </button>
-      <p class="caption">v0.2.0 <span>·</span> macOS 13 及以上版本 <span>·</span> Apple 芯片</p>
+      <p class="caption hero-specs">
+        <span class="spec-group">v0.2.0 · macOS 13 及以上</span>
+        <i class="spec-mid" aria-hidden="true">·</i>
+        <span class="spec-group">Apple 芯片 · 本地优先，无需账号</span>
+      </p>
     </section>
 
+    <!-- 2. Interactive Feature Stage (Dark Tile 1) -->
     <section class="tile dark features" id="features" aria-label="纸屿功能亮点">
       <div class="modes" role="tablist" aria-label="切换功能预览">
         <button role="tab" id="tab-agent" aria-selected="true" aria-controls="panel-agent">AI 协作</button>
@@ -90,51 +97,291 @@
       </div>
       <div id="panels" aria-live="polite">
         <div id="panel-agent" role="tabpanel" aria-labelledby="tab-agent">
+          <p class="eyebrow dark-eyebrow">已发布 · Mac 版 v0.2.0</p>
           <h2>和 AI 一起，推敲每一句。</h2>
           <p class="lead">选中原文，请 Codex 或 Claude Code 提出改法。</p>
-          <p class="description">对照原句和建议，采纳后再保存。发送前，可以先看助手会收到哪些内容。</p>
+          <p class="description">对照原句与建议，逐处采纳后再保存。发送前，可随时查看助手收到的完整上下文。</p>
           <button class="screen photo" data-zoom aria-label="放大查看 Agent 润色示例">
             <img src="assets/agent.webp" srcset="assets/agent.webp 960w, assets/agent@2x.webp 1920w" sizes="(max-width: 980px) 92vw, 960px" width="1280" height="762" alt="深色模式下，纸屿在原文旁展示选段和 Agent 的润色示例。" loading="lazy">
             <span class="circle"><svg class="i" aria-hidden="true"><use href="#zoom"/></svg></span>
           </button>
+          <div class="pillars">
+            <div>
+              <h3>逐处审阅改写</h3>
+              <p>原文与改后并排对照，采纳满意的段落，退回不合适的改动，写回时机由你决定。</p>
+            </div>
+            <div>
+              <h3>上下文透明可见</h3>
+              <p>默认只围绕当前文稿与选段协作，所需参考资料按需引用，发送前可完整预览。</p>
+            </div>
+            <div>
+              <h3>复用本机 Agent</h3>
+              <p>直接接入已在 Mac 配置好的 Codex 与 Claude Code，无需另购订阅或上传资料库。</p>
+            </div>
+          </div>
         </div>
+
         <div id="panel-write" role="tabpanel" aria-labelledby="tab-write" hidden>
+          <p class="eyebrow dark-eyebrow">已发布 · Mac 版 v0.2.0</p>
           <h2>落笔，就有好排版。</h2>
           <p class="lead">直接打开本地 Markdown 文件，专心写作。</p>
-          <p class="description">标题、列表、引用随输入排版。收起面板，切换源码，文稿始终保存在你的目录里。</p>
+          <p class="description">标题、引用、列表与表格随输入即时呈现。收起侧栏，随时切回源码，文稿始终留在你的目录里。</p>
           <button class="screen photo" data-zoom aria-label="放大查看 Markdown 写作界面">
             <img src="assets/write.webp" srcset="assets/write.webp 960w, assets/write@2x.webp 1920w" sizes="(max-width: 980px) 92vw, 960px" width="1280" height="762" alt="纸屿正在编辑京都散步地图，展示标题、引用与列表的即时排版。" loading="lazy">
             <span class="circle"><svg class="i" aria-hidden="true"><use href="#zoom"/></svg></span>
           </button>
+          <div class="pillars">
+            <div>
+              <h3>即时所见排版</h3>
+              <p>无需分屏预览，标题层级、引用块、列表、表格与代码块在键入时自然成型。</p>
+            </div>
+            <div>
+              <h3>纯标准本地文件</h3>
+              <p>直接打开单个文件或整个文件夹，按 ⌘ S 写回标准 Markdown，任何编辑器都可读。</p>
+            </div>
+            <div>
+              <h3>安静无干扰纸面</h3>
+              <p>项目目录、文档大纲与 Agent 面板一键收起，浅色与深色纸面随时切换。</p>
+            </div>
+          </div>
         </div>
+
         <div id="panel-read" role="tabpanel" aria-labelledby="tab-read" hidden>
+          <p class="eyebrow dark-eyebrow">Mac 开发版 · 持续打磨中</p>
           <h2>沉浸阅读，随手记下所思。</h2>
           <p class="lead">在原句旁划线、写想法，也可以问 AI。</p>
-          <p class="description">Mac 开发版支持阅读 Markdown、PDF 和 TXT。批注只留在纸屿里，原文保持不变。</p>
+          <p class="description">Mac 开发版支持阅读 Markdown、PDF 与 TXT。划线、想法与书签独立管理，原文件始终保持干净。</p>
           <button class="screen photo" data-zoom aria-label="放大查看开发版阅读模式">
             <img src="assets/read.webp" srcset="assets/read.webp 960w, assets/read@2x.webp 1920w" sizes="(max-width: 980px) 92vw, 960px" width="1280" height="762" alt="Mac 开发版的阅读界面，文中有一句划线，旁边是摘录和阅读笔记。" loading="lazy">
             <span class="circle"><svg class="i" aria-hidden="true"><use href="#zoom"/></svg></span>
           </button>
+          <div class="pillars">
+            <div>
+              <h3>选中即记想法</h3>
+              <p>读到值得留下的句子，选中后可划线、写想法、复制或只读问 AI，不打断阅读节奏。</p>
+            </div>
+            <div>
+              <h3>原句与笔记分离</h3>
+              <p>所有批注单独保存在纸屿内部，不写入正文文件；即使原句删改，历史摘录仍可回看。</p>
+            </div>
+            <div>
+              <h3>让思考回到写作</h3>
+              <p>阅读自己文稿时留下的修改意见，回到写作后可按条勾选，交给 Agent 协助修订。</p>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
+    <!-- 3. 2x2 Architectural Bento Showcase (Apple Homepage 2-Column Rhythm) -->
+    <section class="bento-section" id="workflow" aria-label="纸屿读写方式">
+      <div class="bento-grid">
+        <!-- Tile A: Light Parchment — Real Light-mode Selection Menu -->
+        <article class="bento-tile bento-parchment reveal">
+          <div class="bento-head">
+            <p class="eyebrow">快捷菜单 · v0.2.0</p>
+            <h2>选中即润色，边界你来定。</h2>
+            <p class="bento-sub">划出正文一段，即刻唤起润色、精简、扩写或提问。</p>
+          </div>
+          <button class="tile-shot photo" data-zoom aria-label="放大查看浅色模式下的选区 AI 快捷菜单">
+            <img src="assets/menu.webp" srcset="assets/menu.webp 840w, assets/menu@2x.webp 1280w" sizes="(max-width: 833px) 92vw, 44vw" width="1280" height="800" loading="lazy" alt="浅色模式下，纸屿选中一句话后弹出询问 Agent 与润色文字菜单。">
+            <span class="circle hint"><svg class="i" aria-hidden="true"><use href="#zoom"/></svg></span>
+          </button>
+        </article>
+
+        <!-- Tile B: Dark Tile 1 — Interactive Live Diff Review Card -->
+        <article class="bento-tile bento-dark reveal">
+          <div class="bento-head">
+            <p class="eyebrow dark-eyebrow">协作原则 · 互动体验</p>
+            <h2>改写不覆写，逐处由你采纳。</h2>
+            <p class="bento-sub">新增直接起草可撤销，改动已有文字必先审阅，点下方试试：</p>
+          </div>
+          <div class="diff-demo" id="diff-demo" data-state="pending">
+            <div class="diff-bar">
+              <span class="diff-file">山野漫游计划.md</span>
+              <span class="diff-status" id="diff-status" aria-live="polite">待审阅 · 1 处建议</span>
+            </div>
+            <div class="diff-body">
+              <p class="diff-context">这次想去山里住上两天一夜。不赶路，也不打卡，沿着湖边的小径慢慢走，</p>
+              <div class="diff-proposal" id="diff-proposal">
+                <p class="diff-old"><span class="diff-tag">原句</span><del>等一场日落，再看清晨的第一缕光落在雪山上。</del></p>
+                <p class="diff-new"><span class="diff-tag">建议</span><span>看暮色落进松林，再等清晨的第一缕光照亮雪山。</span></p>
+              </div>
+              <p class="diff-result" id="diff-result" hidden></p>
+            </div>
+            <div class="diff-actions" id="diff-controls">
+              <button type="button" class="pill diff-btn" id="diff-accept">采纳这处</button>
+              <button type="button" class="diff-ghost" id="diff-reject">退回原句</button>
+            </div>
+            <div class="diff-actions" id="diff-reset-wrap" hidden>
+              <button type="button" class="diff-link" id="diff-reset">撤销，重新体验</button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Tile C: Dark Tile 3 — Draft vs Shelf Version Architecture -->
+        <article class="bento-tile bento-dark-deep reveal">
+          <div class="bento-head">
+            <p class="eyebrow dark-eyebrow">版本规则 · 首版规划</p>
+            <h2>一份原稿，一份书架阅读版。</h2>
+            <p class="bento-sub">原稿随时修改，什么时候推送新版给两端书架，由你决定。</p>
+          </div>
+          <div class="version-flow" aria-label="写作原稿与书架阅读版流程示意">
+            <div class="flow-card">
+              <div class="flow-row">
+                <span class="flow-label">Mac 本地原稿</span>
+                <span class="flow-tag">第三稿 · 编辑中</span>
+              </div>
+              <p>按 ⌘ S 仅写回本地 Markdown 文件，草稿改动不打断正在试读的版本。</p>
+            </div>
+            <div class="flow-bridge" aria-hidden="true">
+              <span class="flow-line"></span>
+              <span class="flow-action">手动点击「更新到书架」</span>
+              <span class="flow-line"></span>
+            </div>
+            <div class="flow-card flow-card-shelf">
+              <div class="flow-row">
+                <span class="flow-label">Mac 与 iPhone 书架</span>
+                <span class="flow-tag">第二稿 · 稳定试读</span>
+              </div>
+              <p>两端始终读同一份阅读版。试读时写下的想法，可按条勾选回传修订。</p>
+            </div>
+          </div>
+        </article>
+
+        <!-- Tile D: Light Parchment — Two Entrances, One Source -->
+        <article class="bento-tile bento-parchment reveal">
+          <div class="bento-head">
+            <p class="eyebrow">产品结构 · 清晰分工</p>
+            <h2>两个入口，同一份原文。</h2>
+            <p class="bento-sub">写作不打扰书架，读书不改动原稿，按需衔接。</p>
+          </div>
+          <div class="dual-entry">
+            <div class="entry-card">
+              <div class="entry-top">
+                <h3>文稿</h3>
+                <span>仅 Mac</span>
+              </div>
+              <dl>
+                <div><dt>定位</dt><dd>专业 Markdown 写作</dd></div>
+                <div><dt>内容</dt><dd>本地文件与文件夹</dd></div>
+                <div><dt>默认</dt><dd>即时排版与源码切换</dd></div>
+                <div><dt>AI</dt><dd>Agent 协作起草修订</dd></div>
+              </dl>
+            </div>
+            <div class="entry-card">
+              <div class="entry-top">
+                <h3>书架</h3>
+                <span>Mac + iPhone</span>
+              </div>
+              <dl>
+                <div><dt>定位</dt><dd>沉浸式个人阅读</dd></div>
+                <div><dt>内容</dt><dd>EPUB · TXT · PDF · 文稿</dd></div>
+                <div><dt>默认</dt><dd>翻页排版与划线想法</dd></div>
+                <div><dt>AI</dt><dd>选段只读问答理解</dd></div>
+              </dl>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 4. Cross-Device iPhone Showcase (Pure White) -->
     <section class="tile future" id="iphone" aria-labelledby="future-title">
-      <p class="eyebrow">iPhone 版 · 规划中</p>
+      <p class="eyebrow">iPhone 版 · 个人首版规划中</p>
       <h2 id="future-title">做自己文章的第一位读者。</h2>
       <p class="lead">在 Mac 上写，在 iPhone 上读。</p>
       <button class="more" data-open="roadmap">了解跨设备读写计划 <svg class="i" aria-hidden="true"><use href="#next"/></svg></button>
-      <button class="phones photo" data-zoom aria-label="放大查看 iPhone 版概念预览">
+      <button class="phones photo reveal" data-zoom aria-label="放大查看 iPhone 版概念预览">
         <picture>
           <source media="(max-width: 640px)" srcset="assets/phone.webp" width="424" height="881">
-          <img src="assets/phones.webp" srcset="assets/phones.webp 1080w, assets/phones@2x.webp 2070w" sizes="(max-width: 980px) 92vw, 840px" width="1380" height="920" loading="lazy" alt="纸屿 iPhone 版概念设计，包括书架、划线阅读和 AI 问答。">
+          <img src="assets/phones.webp" srcset="assets/phones.webp 1080w, assets/phones@2x.webp 2070w" sizes="(max-width: 980px) 92vw, 880px" width="1380" height="920" loading="lazy" alt="纸屿 iPhone 版概念设计，包括书架、划线阅读和 AI 问答。">
         </picture>
       </button>
+      <div class="phone-steps reveal">
+        <div>
+          <h3><span>01</span> 私人书架</h3>
+          <p>EPUB、TXT 与加入书架的文稿自动同步，Wi-Fi 缓存全书架，出门离线随时打开。</p>
+        </div>
+        <div>
+          <h3><span>02</span> 沉浸翻页</h3>
+          <p>像读出版书一样翻页排版，选中原句划线与写想法，所有批注不留痕地伴随原文。</p>
+        </div>
+        <div>
+          <h3><span>03</span> 远程问 AI</h3>
+          <p>一次配对后经 Cloudflare Tunnel 连回 Mac，关掉窗口也能随时向本机 Agent 追问。</p>
+        </div>
+      </div>
       <p class="caption">概念预览。iPhone App 与跨设备同步尚未发布。</p>
     </section>
 
+    <!-- 5. Design Principles Utility Card Grid (Parchment, Apple Store Card Grammar) -->
+    <section class="tile parchment principles" id="principles" aria-labelledby="principles-title">
+      <div class="wrap">
+        <p class="eyebrow">设计哲学</p>
+        <h2 id="principles-title">每一处克制，都为专注让路。</h2>
+        <p class="lead">不建云端围墙，不替作者做决定。</p>
+        <div class="principles-grid reveal">
+          <article class="utility-card">
+            <svg class="card-icon" aria-hidden="true"><use href="#ic-doc"/></svg>
+            <h3>标准本地 Markdown</h3>
+            <p>直接读写你自己的文件夹，不锁定格式、不建私有库。随时可以用其他编辑器打开同一份正文。</p>
+            <span class="card-status">v0.2.0 已支持</span>
+          </article>
+          <article class="utility-card">
+            <svg class="card-icon" aria-hidden="true"><use href="#ic-agent"/></svg>
+            <h3>直连本机编程 Agent</h3>
+            <p>复用你在 Mac 上已登录的 Codex 与 Claude Code，无需另建纸屿云端账号或二次付费。</p>
+            <span class="card-status">v0.2.0 已支持</span>
+          </article>
+          <article class="utility-card">
+            <svg class="card-icon" aria-hidden="true"><use href="#ic-shield"/></svg>
+            <h3>隐私边界透明可控</h3>
+            <p>私人批注与未勾选笔记永不随稿发送。默认只携带当前文稿与选段，发送前可随时预览。</p>
+            <span class="card-status">v0.2.0 已支持</span>
+          </article>
+          <article class="utility-card">
+            <svg class="card-icon" aria-hidden="true"><use href="#ic-note"/></svg>
+            <h3>批注独立，原稿纯净</h3>
+            <p>划线、书签和阅读想法单独存在纸屿内部，绝不污染原文件；原句删改后摘录依然妥善保留。</p>
+            <span class="card-status">Mac 开发版</span>
+          </article>
+          <article class="utility-card">
+            <svg class="card-icon" aria-hidden="true"><use href="#ic-layers"/></svg>
+            <h3>书架版本手动发布</h3>
+            <p>在 Mac 安心修改第三稿时，两端书架继续安静读第二稿；满意后再一键推送新版。</p>
+            <span class="card-status">个人首版规划</span>
+          </article>
+          <article class="utility-card">
+            <svg class="card-icon" aria-hidden="true"><use href="#ic-sync"/></svg>
+            <h3>个人 Mac 主机，离线无忧</h3>
+            <p>个人数据始终留在自己的 Mac。Mac 睡眠或手机断网时照常翻页批注，重连后自动补传。</p>
+            <span class="card-status">个人首版规划</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Atmospheric Editorial Quote Tile (Apple Environment Quote Card Grammar) -->
+    <section class="vista-tile" id="start" aria-labelledby="vista-title">
+      <img class="vista-bg" src="assets/vista.webp" srcset="assets/vista.webp 1280w, assets/vista@2x.webp 2172w" sizes="100vw" width="2172" height="724" alt="" aria-hidden="true" loading="lazy">
+      <div class="vista-scrim" aria-hidden="true"></div>
+      <div class="vista-content reveal">
+        <svg class="vista-mark" aria-hidden="true"><use href="#isle"/></svg>
+        <h2 id="vista-title">留出一座安静的纸岛。</h2>
+        <p class="lead-airy">安静读完一本书，认真写好一篇文章。</p>
+        <div class="actions">
+          <a class="pill" href="https://github.com/Liyuhnag/paper-isle/releases/download/v0.2.0/Paper-Isle-v0.2.0-macOS-arm64.zip">下载 Mac 版</a>
+          <a class="pill ghost-on-dark" href="demo/" target="_blank" rel="noopener">在线体验</a>
+        </div>
+        <p class="vista-note">免费开源 · Mac 版 v0.2.0 · Apple 芯片</p>
+      </div>
+    </section>
+
+    <!-- 7. FAQ (Dark Tile 3) -->
     <section class="tile dark support" id="support" aria-labelledby="faq-title">
       <h2 id="faq-title">常见问题</h2>
+      <p class="support-sub">关于安装、文件存储、本机 Agent 与跨设备进度的说明。</p>
       <div class="faq">
         <details id="install">
           <summary>我的 Mac 可以安装纸屿吗？</summary>
@@ -160,29 +407,32 @@
       </div>
     </section>
   </main>
+
   <footer>
     <div class="wrap">
+      <p class="footnotes">1. 当前公开下载版本为 Mac 版 v0.2.0，包含本地 Markdown 写作与 Codex / Claude Code 协作能力；沉浸阅读模式处于 Mac 开发版阶段；iPhone App、EPUB 书架与跨设备同步仍在规划开发中。</p>
       <div class="columns">
         <div><h3>探索纸屿</h3>
           <a href="#features" data-feature="write">Markdown 写作</a>
           <a href="#features" data-feature="agent">AI 协作</a>
           <a href="#features" data-feature="read">沉浸阅读</a>
+          <a href="#workflow">读写方式</a>
           <a href="#iphone">iPhone 计划</a>
         </div>
         <div><h3>下载与使用</h3>
           <a href="https://github.com/Liyuhnag/paper-isle/releases/download/v0.2.0/Paper-Isle-v0.2.0-macOS-arm64.zip">下载 Mac 版</a>
           <a href="demo/" target="_blank" rel="noopener">在线体验</a>
-          <a href="https://github.com/Liyuhnag/paper-isle/blob/main/docs/guide.md">使用指南</a>
+          <a id="guide-link" href="https://github.com/Liyuhnag/paper-isle/blob/main/docs/guide.md">使用指南</a>
           <a href="https://github.com/Liyuhnag/paper-isle/releases/download/v0.2.0/Paper-Isle-v0.2.0-macOS-arm64.zip.sha256">SHA-256 校验文件</a>
         </div>
         <div><h3>项目与支持</h3>
           <a href="https://github.com/Liyuhnag/paper-isle">GitHub 仓库</a>
-          <a href="https://github.com/Liyuhnag/paper-isle/releases">版本记录</a>
+          <a id="releases-link" href="https://github.com/Liyuhnag/paper-isle/releases">版本记录</a>
           <a href="https://github.com/Liyuhnag/paper-isle/blob/main/docs/development.md">开发指南</a>
           <a id="issue-link" href="https://github.com/Liyuhnag/paper-isle/issues/new">反馈问题</a>
         </div>
       </div>
-      <div class="end"><span>纸屿 Paper Isle</span><a href="#overview">回到顶部 ↑</a></div>
+      <div class="end"><span>纸屿 Paper Isle · 读有所思，写有所成</span><a href="#overview">回到顶部 ↑</a></div>
     </div>
   </footer>
 
@@ -192,17 +442,34 @@
     <p class="caption" id="count" aria-live="polite"></p>
     <div id="results"></div>
   </dialog>
+
   <dialog id="roadmap" aria-labelledby="roadmap-title">
     <button type="button" class="circle close" aria-label="关闭读写计划" data-close><svg class="i" aria-hidden="true"><use href="#x"/></svg></button>
     <p class="eyebrow">跨设备读写计划 · 尚未发布</p>
     <h2 id="roadmap-title">从初稿，到下一稿。</h2>
-    <h3>把文稿放上书架</h3>
-    <p>在 Mac 写完一稿，点「加入书架」。之后按 ⌘ S 只保存原稿，直到你点「更新到书架」，两台设备才会换到新版。</p>
-    <h3>带上一本书出门</h3>
-    <p>在 Mac 或 iPhone 导入 EPUB 和 TXT。配对后，手机在 Wi-Fi 下自动下载书架，在蜂窝网络下按需下载大文件。离线时也能阅读、划线、写想法。</p>
-    <h3>让想法回到原文</h3>
-    <p>Mac 保持唤醒、联网时，可以从手机问家里的 Agent。回到 Mac，只把你勾选的批注交给助手，逐处审阅修改，私人想法留给自己。</p>
+    <div class="roadmap-item">
+      <span class="roadmap-num">01</span>
+      <div>
+        <h3>把文稿放上书架</h3>
+        <p>在 Mac 写完一稿，点「加入书架」。之后按 ⌘ S 只保存原稿，直到你点「更新到书架」，两台设备才会换到新版。</p>
+      </div>
+    </div>
+    <div class="roadmap-item">
+      <span class="roadmap-num">02</span>
+      <div>
+        <h3>带上一本书出门</h3>
+        <p>在 Mac 或 iPhone 导入 EPUB 和 TXT。配对后，手机在 Wi-Fi 下自动下载书架，在蜂窝网络下按需下载大文件。离线时也能阅读、划线、写想法。</p>
+      </div>
+    </div>
+    <div class="roadmap-item">
+      <span class="roadmap-num">03</span>
+      <div>
+        <h3>让想法回到原文</h3>
+        <p>Mac 保持唤醒、联网时，可以从手机问家里的 Agent。回到 Mac，只把你勾选的批注交给助手，逐处审阅修改，私人想法留给自己。</p>
+      </div>
+    </div>
   </dialog>
+
   <dialog id="viewer" aria-label="放大预览">
     <button type="button" class="circle close" aria-label="关闭预览" data-close><svg class="i" aria-hidden="true"><use href="#x"/></svg></button>
     <div class="pan"><img alt=""></div>
