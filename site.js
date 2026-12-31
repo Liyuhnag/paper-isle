@@ -17,9 +17,20 @@ function notify(message) {
 /* Light / Dark Dual Theme with Circular View Transition Ripple */
 const themeBtn = $('#theme-toggle')
 const themeMeta = $('#theme-meta')
+let manualPaperTheme = false
+function syncDefaultPaperTheme(dark) {
+  if (manualPaperTheme) return
+  const card = $('#slash-playground')
+  if (!card) return
+  const target = dark ? 'ink' : 'wisteria'
+  card.dataset.paperTheme = target
+  all('.swatch-btn').forEach((s) => s.setAttribute('aria-pressed', String(s.dataset.paper === target)))
+}
+
 function applyTheme(theme, persist) {
   const dark = theme === 'dark'
   doc.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  syncDefaultPaperTheme(dark)
   if (themeMeta) themeMeta.content = dark ? '#141416' : '#f5f5f7'
   if (themeBtn) {
     themeBtn.setAttribute('aria-pressed', String(dark))
@@ -170,6 +181,7 @@ if (playground) {
 
   swatches.forEach((btn) => {
     btn.addEventListener('click', () => {
+      manualPaperTheme = true
       swatches.forEach((s) => s.setAttribute('aria-pressed', String(s === btn)))
       playground.dataset.paperTheme = btn.dataset.paper
       slashFeedback.textContent = `已切换「${btn.textContent.trim()}」主题`
