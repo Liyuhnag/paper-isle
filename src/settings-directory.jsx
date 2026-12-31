@@ -10,6 +10,7 @@ import {
   PanelsTopLeft,
   Search,
   Sparkles,
+  Smartphone,
   SunMoon,
   Type,
   X,
@@ -68,6 +69,12 @@ const groups = [
               title: 'Agent 接入',
               icon: Bot,
               aliases: 'Codex Claude Code 模型 权限 思考强度 本地助手 智能体',
+            },
+            {
+              id: 'phone',
+              title: '连接 iPhone',
+              icon: Smartphone,
+              aliases: '手机 配对 扫码 连接码 二维码 iOS Cloudflare',
             },
           ]
         : []),

@@ -22,3 +22,9 @@ node_modules/
 .DS_Store
 ._*
 *.log
+
+# Xcode user state and local builds
+xcuserdata/
+*.xcuserstate
+/ios/build/
+/ios/DerivedData/

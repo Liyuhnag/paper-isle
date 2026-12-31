@@ -62,6 +62,7 @@ export const desktop =
   typeof __DESKTOP__ !== 'undefined' && __DESKTOP__
     ? {
         openProject,
+        phone: (request) => invoke('phone', { request }),
         copyText: (text) => invoke('copy_content', { content: { text } }),
         copyPng: async (blob) =>
           invoke('copy_content', { content: { png: base64(new Uint8Array(await blob.arrayBuffer())) } }),

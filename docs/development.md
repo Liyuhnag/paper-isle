@@ -23,6 +23,8 @@ npm start
 | `npm run build` | 生成独立的 `index.html`，可离线打开[示例项目](guide.md#html-预览)，操作只影响页面副本 |
 | `npm run desktop:package` | 在 `release/` 生成「纸屿.app」和对应架构的 ZIP 压缩包 |
 
+iPhone 原生应用的免费签名、Cloudflare 配对、文稿分享和模拟器测试见 [iPhone 个人开发版](iphone.md)。
+
 ## 运行测试
 
 在项目根目录完成 `npm ci` 后运行以下命令。

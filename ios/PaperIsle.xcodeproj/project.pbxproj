@@ -1,0 +1,541 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1730E0A1CA1CA36DFB1B6A5A /* PaperIsleApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1789C6BE52AC2487A2BFD7A /* PaperIsleApp.swift */; };
+		26D1E024957245EE084F45BF /* PairingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1022BD3B9E44684880112F2B /* PairingTests.swift */; };
+		35934F210B75D64DF66AA477 /* Scanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = D16354701A3209F78CF9AE4D /* Scanner.swift */; };
+		3C11944E361A80C7BC58173F /* Reader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E80E58D7EA798EDDCFF9BE4 /* Reader.swift */; };
+		6CECC20F8A5797272BA91648 /* Connection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C58E5819C4012AFE89E72617 /* Connection.swift */; };
+		8458E0CEC320A392D06C6F7F /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08E741A7724535695EA20A5A /* Library.swift */; };
+		9D65E91A4EF4E088E30F13B3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EC3804D32A99155139A86EA0 /* Assets.xcassets */; };
+		EEE5490B9F1C1320C425F2C3 /* Island.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6038F37B81E2B097193EF6D /* Island.swift */; };
+		F0F48D352B8ABE02C4B40969 /* ConnectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FDBE0C11368DB7371BD1327 /* ConnectionTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		091E9CBA560CC7E28EE2749A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F33EB486D668897E35F88AF6 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A35D8199214033EABFD8AC41;
+			remoteInfo = PaperIsle;
+		};
+		9702E6548948D8600DD573B3 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F33EB486D668897E35F88AF6 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A35D8199214033EABFD8AC41;
+			remoteInfo = PaperIsle;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		08E741A7724535695EA20A5A /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
+		1022BD3B9E44684880112F2B /* PairingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingTests.swift; sourceTree = "<group>"; };
+		3FDBE0C11368DB7371BD1327 /* ConnectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionTests.swift; sourceTree = "<group>"; };
+		4A79B740A86B3BF16F4D1851 /* PaperIsleUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PaperIsleUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		4E80E58D7EA798EDDCFF9BE4 /* Reader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reader.swift; sourceTree = "<group>"; };
+		59B5A290EBEE6D7BF87EB0FB /* PaperIsleTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PaperIsleTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		8F935685DFEBBEBA0A258B68 /* PaperIsle.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PaperIsle.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C58E5819C4012AFE89E72617 /* Connection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Connection.swift; sourceTree = "<group>"; };
+		D16354701A3209F78CF9AE4D /* Scanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scanner.swift; sourceTree = "<group>"; };
+		D1789C6BE52AC2487A2BFD7A /* PaperIsleApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaperIsleApp.swift; sourceTree = "<group>"; };
+		EC3804D32A99155139A86EA0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F6038F37B81E2B097193EF6D /* Island.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Island.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		545D48A580FB58585097C9FB /* PaperIsleUITests */ = {
+			isa = PBXGroup;
+			children = (
+				1022BD3B9E44684880112F2B /* PairingTests.swift */,
+			);
+			path = PaperIsleUITests;
+			sourceTree = "<group>";
+		};
+		55C3BDFFE40AFE9C01D6FCAE = {
+			isa = PBXGroup;
+			children = (
+				6BC9B31645C32ACEEAC1BCA0 /* PaperIsle */,
+				FBDB7062CDF8441037D837EA /* PaperIsleTests */,
+				545D48A580FB58585097C9FB /* PaperIsleUITests */,
+				EA6C8B9529420DC45E968339 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		6BC9B31645C32ACEEAC1BCA0 /* PaperIsle */ = {
+			isa = PBXGroup;
+			children = (
+				EC3804D32A99155139A86EA0 /* Assets.xcassets */,
+				C58E5819C4012AFE89E72617 /* Connection.swift */,
+				F6038F37B81E2B097193EF6D /* Island.swift */,
+				08E741A7724535695EA20A5A /* Library.swift */,
+				D1789C6BE52AC2487A2BFD7A /* PaperIsleApp.swift */,
+				4E80E58D7EA798EDDCFF9BE4 /* Reader.swift */,
+				D16354701A3209F78CF9AE4D /* Scanner.swift */,
+			);
+			path = PaperIsle;
+			sourceTree = "<group>";
+		};
+		EA6C8B9529420DC45E968339 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				8F935685DFEBBEBA0A258B68 /* PaperIsle.app */,
+				59B5A290EBEE6D7BF87EB0FB /* PaperIsleTests.xctest */,
+				4A79B740A86B3BF16F4D1851 /* PaperIsleUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		FBDB7062CDF8441037D837EA /* PaperIsleTests */ = {
+			isa = PBXGroup;
+			children = (
+				3FDBE0C11368DB7371BD1327 /* ConnectionTests.swift */,
+			);
+			path = PaperIsleTests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A35D8199214033EABFD8AC41 /* PaperIsle */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BBA98E5155300FE7F3574BEF /* Build configuration list for PBXNativeTarget "PaperIsle" */;
+			buildPhases = (
+				26BDA02F43BA5CA9153E88EF /* Sources */,
+				738F4F1D43CB7F6517E23074 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PaperIsle;
+			packageProductDependencies = (
+			);
+			productName = PaperIsle;
+			productReference = 8F935685DFEBBEBA0A258B68 /* PaperIsle.app */;
+			productType = "com.apple.product-type.application";
+		};
+		AA7484178AEB435B48E3D67D /* PaperIsleTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5248C6BC495A92AE9DDD5457 /* Build configuration list for PBXNativeTarget "PaperIsleTests" */;
+			buildPhases = (
+				6465B1FF8D79431C73734AD3 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				9011F72AA6CFD725BFDB26FC /* PBXTargetDependency */,
+			);
+			name = PaperIsleTests;
+			packageProductDependencies = (
+			);
+			productName = PaperIsleTests;
+			productReference = 59B5A290EBEE6D7BF87EB0FB /* PaperIsleTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		F91AF470000D06552CC6D1FE /* PaperIsleUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 06AE99BB1DFA9010830016BE /* Build configuration list for PBXNativeTarget "PaperIsleUITests" */;
+			buildPhases = (
+				2105234927F945AD067BAC08 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				07CEEC36B1755FE1F68FB552 /* PBXTargetDependency */,
+			);
+			name = PaperIsleUITests;
+			packageProductDependencies = (
+			);
+			productName = PaperIsleUITests;
+			productReference = 4A79B740A86B3BF16F4D1851 /* PaperIsleUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F33EB486D668897E35F88AF6 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					A35D8199214033EABFD8AC41 = {
+						ProvisioningStyle = Automatic;
+					};
+					AA7484178AEB435B48E3D67D = {
+						ProvisioningStyle = Automatic;
+					};
+					F91AF470000D06552CC6D1FE = {
+						ProvisioningStyle = Automatic;
+						TestTargetID = A35D8199214033EABFD8AC41;
+					};
+				};
+			};
+			buildConfigurationList = C328D8A11207F1521C5154E2 /* Build configuration list for PBXProject "PaperIsle" */;
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				"zh-Hans",
+			);
+			mainGroup = 55C3BDFFE40AFE9C01D6FCAE;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = EA6C8B9529420DC45E968339 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A35D8199214033EABFD8AC41 /* PaperIsle */,
+				AA7484178AEB435B48E3D67D /* PaperIsleTests */,
+				F91AF470000D06552CC6D1FE /* PaperIsleUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		738F4F1D43CB7F6517E23074 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9D65E91A4EF4E088E30F13B3 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		2105234927F945AD067BAC08 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				26D1E024957245EE084F45BF /* PairingTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		26BDA02F43BA5CA9153E88EF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6CECC20F8A5797272BA91648 /* Connection.swift in Sources */,
+				EEE5490B9F1C1320C425F2C3 /* Island.swift in Sources */,
+				8458E0CEC320A392D06C6F7F /* Library.swift in Sources */,
+				1730E0A1CA1CA36DFB1B6A5A /* PaperIsleApp.swift in Sources */,
+				3C11944E361A80C7BC58173F /* Reader.swift in Sources */,
+				35934F210B75D64DF66AA477 /* Scanner.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6465B1FF8D79431C73734AD3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F0F48D352B8ABE02C4B40969 /* ConnectionTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		07CEEC36B1755FE1F68FB552 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A35D8199214033EABFD8AC41 /* PaperIsle */;
+			targetProxy = 9702E6548948D8600DD573B3 /* PBXContainerItemProxy */;
+		};
+		9011F72AA6CFD725BFDB26FC /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A35D8199214033EABFD8AC41 /* PaperIsle */;
+			targetProxy = 091E9CBA560CC7E28EE2749A /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		1E4C8D8D7AF8E9A02D737E71 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_KEY_CFBundleDisplayName = "纸屿";
+				INFOPLIST_KEY_NSCameraUsageDescription = "用相机扫描 Mac 上的纸屿连接码，配对后即可阅读分享的文稿。";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.paperisle.reader;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		21630E7F6C806D845F43A07D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_KEY_CFBundleDisplayName = "纸屿";
+				INFOPLIST_KEY_NSCameraUsageDescription = "用相机扫描 Mac 上的纸屿连接码，配对后即可阅读分享的文稿。";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.paperisle.reader;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		31EA33AB833656B71E5AD373 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 2;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		62EE095C0DAF529A9549CF51 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 2;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		7B4DD01864F2BE390A4D1935 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.paperisle.reader.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = PaperIsle;
+			};
+			name = Release;
+		};
+		9C25B28C3416EA6B92B45AB4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.paperisle.reader.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PaperIsle.app/PaperIsle";
+			};
+			name = Release;
+		};
+		A965B6DC0DABF696D6D02188 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.paperisle.reader.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PaperIsle.app/PaperIsle";
+			};
+			name = Debug;
+		};
+		CFF62C69AD6458FF4FF96083 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.paperisle.reader.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = PaperIsle;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		06AE99BB1DFA9010830016BE /* Build configuration list for PBXNativeTarget "PaperIsleUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CFF62C69AD6458FF4FF96083 /* Debug */,
+				7B4DD01864F2BE390A4D1935 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5248C6BC495A92AE9DDD5457 /* Build configuration list for PBXNativeTarget "PaperIsleTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A965B6DC0DABF696D6D02188 /* Debug */,
+				9C25B28C3416EA6B92B45AB4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		BBA98E5155300FE7F3574BEF /* Build configuration list for PBXNativeTarget "PaperIsle" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1E4C8D8D7AF8E9A02D737E71 /* Debug */,
+				21630E7F6C806D845F43A07D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C328D8A11207F1521C5154E2 /* Build configuration list for PBXProject "PaperIsle" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				31EA33AB833656B71E5AD373 /* Debug */,
+				62EE095C0DAF529A9549CF51 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = F33EB486D668897E35F88AF6 /* Project object */;
+}
