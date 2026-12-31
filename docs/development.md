@@ -29,6 +29,8 @@ MACOSX_DEPLOYMENT_TARGET=14.0 cargo run --locked --release --manifest-path src-n
 | `npm run desktop:icons` | 更新应用内嵌的 SVG 图标 |
 | `npm test` | 依次运行工具检查、Rust 测试和原生窗口测试 |
 
+官网代码在独立的 [site](../site) 目录中，构建和测试步骤见[官网说明](website.md)。
+
 ## TypeScript 工具
 
 使用 nvm 时，在仓库根目录执行 `nvm install` 和 `nvm use` 可切换到 [.nvmrc](../.nvmrc) 指定的版本。Node 直接执行 `.ts`，相对导入需包含扩展名。类型导入使用 `import type`，类型语法需能被直接擦除。[tsconfig.json](../tsconfig.json) 启用严格检查，覆盖 [工具脚本](../scripts) 和 [原生测试用的模拟 CLI](../src-nsh/examples/claude-smoke.ts)。
@@ -36,6 +38,31 @@ MACOSX_DEPLOYMENT_TARGET=14.0 cargo run --locked --release --manifest-path src-n
 [图标脚本](../scripts/native-icons.ts) 从固定版本的 Lucide 静态资源和 [自定义 SVG](../src-nsh/icons) 生成 [art.json](../src-nsh/art.json)。修改图标或升级 Lucide 后，运行 `npm run desktop:icons` 并提交生成结果。Rust 编译时会嵌入这些图标。打包和发布脚本只用 Node 内置模块及系统命令。
 
 iPhone 原生应用的免费签名、Cloudflare 配对、文稿分享和模拟器测试见 [iPhone 个人开发版](iphone.md)。
+
+## 分支与提交
+
+从最新的 `origin/main` 创建任务分支，每个分支只处理一个可独立合并的任务。分支名采用 `类型/简短描述`，描述用小写英文、数字和连字符。类型可选 `feat`、`fix`、`refactor`、`perf`、`test`、`docs`、`ci`、`chore`。
+
+```sh
+git fetch origin
+git switch --no-track -c fix/table-width origin/main
+```
+
+只暂存本次改动，提交标题采用 `类型: 简短说明`，例如 `fix: preserve table widths`。推送任务分支后向 `main` 提交 PR，说明改动和验证结果。等待编辑器和 macOS 两项检查通过后再合并。
+
+### 本地提交检查
+
+在仓库根目录执行 `npm ci` 时，`prepare` 会为当前仓库启用 [pre-commit](../.githooks/pre-commit)。已安装依赖时可以用 `npm run prepare` 重新启用。安装脚本会保留已有的自定义钩子。如已自行管理 Git 钩子，请在现有的 pre-commit 中调用 `npm run check:staged`。
+
+| 命令 | 检查范围 |
+| --- | --- |
+| `npm run check:staged` | 与提交时相同，校验分支名、暂存区空白错误、被强制加入的忽略文件及暂存代码 |
+| `npm run check` | 对当前工作区执行全量检查，在 PR 中同时校验来源分支名 |
+| `npm run test:hooks` | 在临时仓库验证安装、提交拦截和部分暂存行为 |
+
+本地钩子阻止直接提交到 `main`。检查从 Git 暂存区读取文件，不自动改写或重新暂存。TypeScript 脚本用 Oxlint 检查，代码和配置文件用 Prettier 校验格式，另有 JSON 解析、Shell 语法和 Rust 格式检查。遇到格式错误时，使用 `npx prettier --write <文件>` 或 `cargo fmt --manifest-path src-nsh/Cargo.toml`，检查差异后再用 `git add -p` 选择要提交的内容。
+
+本地 Agent 指引、环境变量文件、签名材料和构建产物由 [忽略规则](../.gitignore) 排除。只提交使用占位值的环境配置示例。文件名检查无法识别写进普通源码的密钥。
 
 ## 运行测试
 

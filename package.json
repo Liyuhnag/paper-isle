@@ -7,6 +7,10 @@
     "node": ">=22.18.0"
   },
   "scripts": {
+    "prepare": "sh scripts/install-hooks.sh",
+    "check": "node scripts/quality.ts --all",
+    "check:staged": "node scripts/quality.ts --staged",
+    "test:hooks": "node --test scripts/quality.test.ts",
     "start": "npm run desktop",
     "build": "npm run desktop:build",
     "test": "npm run test:tools && npm run desktop:test && npm run desktop:smoke",
@@ -23,6 +27,8 @@
     "@types/node": "^22.20.8",
     "lucide-static": "0.562.0",
     "sharp": "0.34.5",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "oxlint": "1.99.0",
+    "prettier": "3.6.2"
   }
 }

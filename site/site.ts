@@ -42,7 +42,13 @@ function playScene(container: Element, seconds: number, draw: Draw) {
   const frame = (now: number) => {
     const t = Math.max(0, now - start) / 1000
     const box = container.getBoundingClientRect()
-    if (t >= seconds || !motion.matches || box.bottom < 0 || box.top > innerHeight || container.clientWidth !== width) {
+    if (
+      t >= seconds ||
+      !motion.matches ||
+      box.bottom < 0 ||
+      box.top > innerHeight ||
+      container.clientWidth !== width
+    ) {
       canvas.remove()
       return
     }
@@ -56,7 +62,9 @@ function playScene(container: Element, seconds: number, draw: Draw) {
 function curve(a: Point, b: Point, c: Point, d: Point): PathAt {
   return (t: number) => {
     const u = 1 - t
-    return [0, 1].map((i) => u ** 3 * a[i] + 3 * u * u * t * b[i] + 3 * t * t * u * c[i] + t ** 3 * d[i]) as Point
+    return [0, 1].map(
+      (i) => u ** 3 * a[i] + 3 * u * u * t * b[i] + 3 * t * t * u * c[i] + t ** 3 * d[i],
+    ) as Point
   }
 }
 
@@ -75,19 +83,19 @@ function comet(ctx: Canvas, path: PathAt, p: number, color: string, radius: numb
   if (p <= 0 || p > 1.55) return
   const end = Math.min(p, 1)
   const [x, y] = path(end)
-  const start = Math.max(0, p - .42)
+  const start = Math.max(0, p - 0.42)
   ctx.save()
   if (start < end) {
     const tail = path(start)
     const gradient = ctx.createLinearGradient(...tail, x, y)
     gradient.addColorStop(0, color + '00')
-    gradient.addColorStop(.7, color + '99')
+    gradient.addColorStop(0.7, color + '99')
     gradient.addColorStop(1, color)
-    ctx.lineWidth = radius * .38
+    ctx.lineWidth = radius * 0.38
     ctx.strokeStyle = gradient
     ctx.beginPath()
     ctx.moveTo(...tail)
-    for (let i = 1; i <= 36; i++) ctx.lineTo(...path(start + (end - start) * i / 36))
+    for (let i = 1; i <= 36; i++) ctx.lineTo(...path(start + ((end - start) * i) / 36))
     ctx.stroke()
   }
   ctx.fillStyle = color
@@ -96,7 +104,12 @@ function comet(ctx: Canvas, path: PathAt, p: number, color: string, radius: numb
     if (p - age < 0 || p - age > 1) continue
     const [sx, sy] = path(p - age)
     ctx.globalAlpha = 1 - age * 1.9
-    glint(ctx, sx + Math.cos(i * 9) * age * 38, sy + Math.sin(i * 17) * age * 61, radius * (i % 4 ? .28 : .74))
+    glint(
+      ctx,
+      sx + Math.cos(i * 9) * age * 38,
+      sy + Math.sin(i * 17) * age * 61,
+      radius * (i % 4 ? 0.28 : 0.74),
+    )
   }
   ctx.globalAlpha = Math.min(1, (1.55 - p) * 2)
   ctx.shadowBlur = 14
@@ -108,20 +121,20 @@ function comet(ctx: Canvas, path: PathAt, p: number, color: string, radius: numb
 // Project the folded wings around the plane's longitudinal axis as it banks.
 function paperPlane(ctx: Canvas, path: PathAt, p: number, size: number) {
   const [x, y] = path(p)
-  const [aheadX, aheadY] = path(p + .001)
-  const roll = .35 + .93 * Math.sin(3.6 * Math.PI * p)
+  const [aheadX, aheadY] = path(p + 0.001)
+  const roll = 0.35 + 0.93 * Math.sin(3.6 * Math.PI * p)
   function vertex(forward: number, across: number, depth: number): Point {
     const z = across * Math.sin(roll) + depth * Math.cos(roll)
-    const k = size / (1 - z * .32)
+    const k = size / (1 - z * 0.32)
     return [k * forward, k * (across * Math.cos(roll) - depth * Math.sin(roll))]
   }
   ctx.save()
   ctx.translate(x, y)
   ctx.rotate(Math.atan2(aheadY - y, aheadX - x))
   ctx.globalAlpha = Math.min(1, (1 - p) * 10)
-  const tip = vertex(.77, 0, 0)
-  const spine = vertex(-.37, 0, -.26)
-  const fold = vertex(-.42, 0, .04)
+  const tip = vertex(0.77, 0, 0)
+  const spine = vertex(-0.37, 0, -0.26)
+  const fold = vertex(-0.42, 0, 0.04)
   function face(b: Point, c: Point, ink: string) {
     ctx.beginPath()
     ctx.moveTo(...tip)
@@ -133,8 +146,8 @@ function paperPlane(ctx: Canvas, path: PathAt, p: number, size: number) {
   }
   face(spine, fold, '#402496')
   for (const side of [-1, 1]) {
-    const wing = vertex(-.7, side * .52, .12)
-    const edge = vertex(-.35, side * .05, 0)
+    const wing = vertex(-0.7, side * 0.52, 0.12)
+    const edge = vertex(-0.35, side * 0.05, 0)
     face(spine, edge, '#4738aa')
     face(edge, wing, side * Math.sin(roll) > 0 ? '#7259ee' : '#aa9cff')
     face(edge, fold, '#5542ce')
@@ -147,18 +160,21 @@ function launchPlane() {
   if (hero.getBoundingClientRect().top < 0) return
   const w = hero.clientWidth
   const plane = hero.querySelector('.plane')!.getBoundingClientRect()
-  const finish: Point = plane.width ? [plane.left + plane.width / 2, plane.top + plane.height / 2 - hero.getBoundingClientRect().top] : [w + 35, 74]
+  const finish: Point = plane.width
+    ? [plane.left + plane.width / 2, plane.top + plane.height / 2 - hero.getBoundingClientRect().top]
+    : [w + 35, 74]
   const altitude = w < 641 ? 18 : 24
-  const turn: Point = [finish[0] - Math.min(.078 * w, 86), finish[1] + 24]
-  const ascent = curve([-48, 465], [.15 * w, 425], [-.05 * w, altitude], [.29 * w, altitude])
-  const arc = curve([.29 * w, altitude], [.63 * w, altitude], [turn[0], altitude], turn)
+  const turn: Point = [finish[0] - Math.min(0.078 * w, 86), finish[1] + 24]
+  const ascent = curve([-48, 465], [0.15 * w, 425], [-0.05 * w, altitude], [0.29 * w, altitude])
+  const arc = curve([0.29 * w, altitude], [0.63 * w, altitude], [turn[0], altitude], turn)
   const bank = curve(turn, [turn[0], turn[1] + 39], [finish[0] - 24, finish[1] + 24], finish)
-  const flight: PathAt = (p) => p < .4 ? ascent(p / .4) : p < .8 ? arc((p - .4) / .4) : bank((p - .8) / .2)
+  const flight: PathAt = (p) =>
+    p < 0.4 ? ascent(p / 0.4) : p < 0.8 ? arc((p - 0.4) / 0.4) : bank((p - 0.8) / 0.2)
   hero.classList.add('launch')
   playScene(hero, 2.1, (ctx, t) => {
     const p = Math.min(t / 1.74, 1)
     // The nearest pass is over the lake. The plane recedes as it crosses the masthead.
-    const size = Math.min(86, w * .11) * (.36 + .8 * Math.exp(-(((p - .20) / .13) ** 2)))
+    const size = Math.min(86, w * 0.11) * (0.36 + 0.8 * Math.exp(-(((p - 0.2) / 0.13) ** 2)))
     comet(ctx, flight, t / 1.74, '#8470ef', 4)
     if (p < 1) paperPlane(ctx, flight, p, size)
   })
@@ -176,51 +192,52 @@ function showEdit(frame: Element) {
   playScene(frame, 4.76, (ctx, t, w, h) => {
     if (t < 1.86) return
     if (!send) {
-      const anchor = (selector: string, x: number, y: number) => point(frame, frame.querySelector(selector)!, x, y)
+      const anchor = (selector: string, x: number, y: number) =>
+        point(frame, frame.querySelector(selector)!, x, y)
       const from = anchor('.draft-title', 1, 1)
-      const to = anchor('.request', .1, 0)
-      const reply = anchor('.acceptance', .23, .5)
-      const title = anchor('.live-title', .5, .75)
+      const to = anchor('.request', 0.1, 0)
+      const reply = anchor('.acceptance', 0.23, 0.5)
+      const title = anchor('.live-title', 0.5, 0.75)
       if (w > 1.4 * h) {
-        send = curve(from, [w * .76, h * .36], [to[0] - 40, 0], to)
-        receive = curve(reply, [w * .59, h * .51], [w * .64, h * .08], title)
+        send = curve(from, [w * 0.76, h * 0.36], [to[0] - 40, 0], to)
+        receive = curve(reply, [w * 0.59, h * 0.51], [w * 0.64, h * 0.08], title)
       } else {
-        send = curve(from, [w, h * .25], [w, h * .56], to)
-        receive = curve(reply, [w * .42, h * .59], [-w * .21, h * .26], title)
+        send = curve(from, [w, h * 0.25], [w, h * 0.56], to)
+        receive = curve(reply, [w * 0.42, h * 0.59], [-w * 0.21, h * 0.26], title)
       }
     }
-    comet(ctx, send, (t - 1.86) / .51, '#8265ff', 7)
-    comet(ctx, receive, (t - 3.93) / .5, '#7c5be9', 8)
+    comet(ctx, send, (t - 1.86) / 0.51, '#8265ff', 7)
+    comet(ctx, receive, (t - 3.93) / 0.5, '#7c5be9', 8)
   })
 }
 
 function lightLake(rewrite: Element) {
   const night = rewrite.closest('.night')!
-  const lamp = point(night, night.querySelector('.night-sky')!, .958, .632)
+  const lamp = point(night, night.querySelector('.night-sky')!, 0.958, 0.632)
   const lines = [...rewrite.querySelectorAll('.revision span')]
   playScene(night, 4.9, (ctx, t, width, height) => {
     ctx.save()
     ctx.fillStyle = '#fff2d1'
     const fade = Math.min(t * 2, 1, 4.9 - t)
     for (let i = 0; i < 74; i++) {
-      const x = (i * .618 % 1) * width
-      const y = ((i * .31237) % 1) * height * .74
-      if (y > height * .1 && Math.abs(x - width / 2) < Math.min(width * .41, 380)) continue
-      ctx.globalAlpha = fade * (.5 + .5 * Math.sin(t * 3 + i))
-      glint(ctx, x, y, 1.2 + (i % 6) * .73)
+      const x = ((i * 0.618) % 1) * width
+      const y = ((i * 0.31237) % 1) * height * 0.74
+      if (y > height * 0.1 && Math.abs(x - width / 2) < Math.min(width * 0.41, 380)) continue
+      ctx.globalAlpha = fade * (0.5 + 0.5 * Math.sin(t * 3 + i))
+      glint(ctx, x, y, 1.2 + (i % 6) * 0.73)
     }
     // Sweep a narrow beam out across the lake from the painted lighthouse.
     ctx.translate(...lamp)
-    ctx.rotate(-.14 + Math.sin(t * 1.15 - 1.25) * .48)
-    const len = Math.min(width * .72, 980)
+    ctx.rotate(-0.14 + Math.sin(t * 1.15 - 1.25) * 0.48)
+    const len = Math.min(width * 0.72, 980)
     const glow = ctx.createLinearGradient(0, 0, -len, 0)
     glow.addColorStop(0, '#ffcf77d9')
-    glow.addColorStop(.4, '#ffdb883f')
+    glow.addColorStop(0.4, '#ffdb883f')
     glow.addColorStop(1, '#ffefb100')
     ctx.globalAlpha = fade / 7
     ctx.fillStyle = glow
     for (let i = 0; i < 10; i++) {
-      const spread = len * (.04 + .009 * i)
+      const spread = len * (0.04 + 0.009 * i)
       ctx.beginPath()
       ctx.moveTo(0, 0)
       ctx.lineTo(-len, -spread)
@@ -230,10 +247,10 @@ function lightLake(rewrite: Element) {
     ctx.restore()
     if (t < 1.28 || t > 3.75) return
     lines.forEach((line, i) => {
-      const a = point(night, line, 0, .88)
-      const b = point(night, line, 1, .88)
+      const a = point(night, line, 0, 0.88)
+      const b = point(night, line, 1, 0.88)
       const trail: PathAt = (p) => [a[0] + p * (b[0] - a[0]), a[1] - 3 * Math.sin(p * Math.PI)]
-      comet(ctx, trail, i ? (t - 2.06) / 1.07 : (t - 1.28) / .78, '#ffcd73', 5.5)
+      comet(ctx, trail, i ? (t - 2.06) / 1.07 : (t - 1.28) / 0.78, '#ffcd73', 5.5)
     })
   })
 }
@@ -245,25 +262,28 @@ function setupMotion() {
   chapters.forEach((chapter) => chapter.classList.remove('waiting', 'entered'))
   if (!motion.matches || !('IntersectionObserver' in window)) return
 
-  observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting || entry.intersectionRatio < 0.12) continue
-      const chapter = entry.target
-      chapter.classList.replace('waiting', 'entered')
-      observer.unobserve(chapter)
-      if (chapter.matches('.editor-frame')) showEdit(chapter)
-      if (chapter.matches('.rewrite')) lightLake(chapter)
-      if (chapter.matches('.phones')) {
-        // The three screens share one transparent source and separate into a fan on entry.
-        const screen = chapter.querySelector('img')
-        for (let i = 0; i < 2; i++) {
-          const copy = screen!.cloneNode() as HTMLImageElement
-          copy.setAttribute('aria-hidden', 'true')
-          chapter.append(copy)
+  observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting || entry.intersectionRatio < 0.12) continue
+        const chapter = entry.target
+        chapter.classList.replace('waiting', 'entered')
+        observer.unobserve(chapter)
+        if (chapter.matches('.editor-frame')) showEdit(chapter)
+        if (chapter.matches('.rewrite')) lightLake(chapter)
+        if (chapter.matches('.phones')) {
+          // The three screens share one transparent source and separate into a fan on entry.
+          const screen = chapter.querySelector('img')
+          for (let i = 0; i < 2; i++) {
+            const copy = screen!.cloneNode() as HTMLImageElement
+            copy.setAttribute('aria-hidden', 'true')
+            chapter.append(copy)
+          }
         }
       }
-    }
-  }, { rootMargin: '0px 0px -52px 0px', threshold: 0.12 })
+    },
+    { rootMargin: '0px 0px -52px 0px', threshold: 0.12 },
+  )
 
   for (const chapter of chapters) {
     chapter.classList.add('waiting')
