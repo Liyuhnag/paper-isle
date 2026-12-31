@@ -1,9 +1,7 @@
-name: CI and Release
-run-name: ${{ github.event_name == 'pull_request' && 'PR checks' || format('Release · {0}', inputs.bump || 'patch') }} · ${{ github.ref_name }}
+name: CD
+run-name: Release · ${{ inputs.bump || 'patch' }} · ${{ github.ref_name }}
 
 on:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -17,81 +15,19 @@ on:
 permissions:
   contents: read
 
-# Keep every main build in order, including manual releases. PRs have their own queues.
+# Serialize releases so version planning sees the previous tag.
 concurrency:
   group: paper-isle-${{ github.ref }}
   queue: max
 
 jobs:
-  editor:
-    name: Editor and storage tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - &checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            desktop/package-lock.json
-      - run: node --test scripts/release.test.mjs
-      - run: bash scripts/publish-release.test.sh
-      - run: npm ci
-      - run: npm --prefix desktop ci
-      - run: npm --prefix desktop test
-      - run: npx playwright install --with-deps chromium
-      - run: npm test
-
-  desktop:
-    name: macOS · Apple Silicon
-    # Restrict the fallback to a hosted Mac. The release target stays arm64.
-    runs-on: &macos-runner ${{ vars.PAPER_ISLE_MACOS_INTEL == 'true' && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: 40
-    env: &macos-env
-      MACOSX_DEPLOYMENT_TARGET: '13.0'
-    steps:
-      - *checkout
-      - &setup-node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - &setup-rust
-        name: Install Rust stable
-        id: rust
-        run: |
-          rustup toolchain install stable --profile minimal --component rustfmt --target aarch64-apple-darwin
-          rustup default stable
-          echo "version=$(rustc -V | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
-      - &cargo-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            src-tauri/target/release
-            src-tauri/target/aarch64-apple-darwin/release
-          key: macos-26-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('src-tauri/Cargo.lock') }}
-      - run: npm ci
-      - name: Test Rust and the native editor
-        run: |
-          cargo fmt --manifest-path src-tauri/Cargo.toml --check
-          node scripts/build.mjs --desktop
-          cargo test --locked --release --manifest-path src-tauri/Cargo.toml --lib
-          cargo run --locked --release --manifest-path src-tauri/Cargo.toml --example smoke 2>&1 | tee "$RUNNER_TEMP/smoke.log"
-          grep -q 'WebKit smoke test: .*SMOKE_OK' "$RUNNER_TEMP/smoke.log"
-        shell: bash
-        timeout-minutes: 25
+  checks:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    uses: ./.github/workflows/ci.yml
 
   plan:
     name: Plan macOS release
-    needs: [editor, desktop]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -101,7 +37,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - *setup-node
+      - &setup-node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
       - name: Resolve the next version
         id: version
         env:
@@ -112,14 +52,32 @@ jobs:
     name: Package macOS release
     needs: plan
     if: needs.plan.outputs.tag != ''
-    runs-on: *macos-runner
+    # Restrict the fallback to a hosted Mac. The release target stays arm64.
+    runs-on: ${{ vars.PAPER_ISLE_MACOS_INTEL == 'true' && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 40
-    env: *macos-env
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
     steps:
-      - *checkout
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - *setup-node
-      - *setup-rust
-      - *cargo-cache
+      - name: Install Rust stable
+        id: rust
+        run: |
+          rustup toolchain install stable --profile minimal --target aarch64-apple-darwin
+          rustup default stable
+          echo "version=$(rustc -V | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            src-tauri/target/release
+            src-tauri/target/aarch64-apple-darwin/release
+          key: macos-26-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: |
+            macos-26-${{ runner.arch }}-${{ steps.rust.outputs.version }}-
       - name: Stamp build manifests
         env:
           TAG: ${{ needs.plan.outputs.tag }}

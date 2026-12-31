@@ -1,6 +1,6 @@
 # 纸屿开发与发布
 
-[返回首页](../README.md) · [使用指南](guide.md) · [CI and Release](https://github.com/Liyuhnag/paper-isle/actions/workflows/release.yml)
+[返回首页](../README.md) · [使用指南](guide.md) · [CI](https://github.com/Liyuhnag/paper-isle/actions/workflows/ci.yml) · [CD](https://github.com/Liyuhnag/paper-isle/actions/workflows/release.yml)
 
 ## 本地开发
 
@@ -71,9 +71,20 @@ cargo test --release --manifest-path src-tauri/Cargo.toml --lib local_cli_write_
 
 ## 发布 macOS 版本
 
-**CI 检查**　向 `main` 提交 PR 时，`Editor and storage tests` 运行编辑器、存储和发布脚本测试，`macOS · Apple Silicon` 检查 Rust 格式、运行单元测试和 WebKit 原生窗口测试。测试会编译所需代码，PR 不生成 macOS 应用包或安装 ZIP。
+**[CI](../.github/workflows/ci.yml)** 在向 `main` 提交或更新 PR 时运行。同一个 PR 更新后会取消旧提交的检查。两个任务并行执行。
 
-**CD 发布**　提交进入 `main` 或在 `main` 手动发版时，流水线重新运行两项检查。全部通过后才计算版本。只有本次需要发布时，才会在独立的 macOS 任务中打包、验证并上传产物，随后发布到 [GitHub Releases](https://github.com/Liyuhnag/paper-isle/releases)。
+- `Editor and storage tests` 运行编辑器、存储和发布脚本测试。
+- `macOS · Apple Silicon` 检查 Rust 格式、编译桌面前端，分别运行 Rust 单元测试和 WebKit 原生窗口测试。Rust 的 `ci` 配置继承 `release` 的运行行为，关闭编译优化，单独缓存 `target/ci`。PR 不生成应用包或安装 ZIP。
+
+要在本机复现 CI 使用的 Rust 测试配置，先运行 `npm ci`，然后执行以下命令。
+
+```sh
+node scripts/build.mjs --desktop
+cargo test --locked --profile ci --manifest-path src-tauri/Cargo.toml --lib
+cargo run --locked --profile ci --manifest-path src-tauri/Cargo.toml --example smoke
+```
+
+**[CD](../.github/workflows/release.yml)** 在提交进入 `main` 或从 `main` 手动发版时运行。它调用同一提交中的 CI 工作流，全部检查通过后才计算版本。有新版本时，独立的 macOS 任务使用 `release` 配置打包、验证并上传产物，随后发布到 [GitHub Releases](https://github.com/Liyuhnag/paper-isle/releases)。多次发布按顺序排队。
 
 | 触发方式 | 版本变化示例 |
 | --- | --- |
@@ -83,7 +94,7 @@ cargo test --release --manifest-path src-tauri/Cargo.toml --lib local_cli_write_
 
 要让合并后的检查照常运行、仅手动发布次版本或大版本，可在合并提交标题末尾添加 `[manual release]`，本次合并将跳过打包和发布。将审核后的发布说明保存为 `docs/releases/vX.Y.Z.md`，首行使用 `# 纸屿 vX.Y.Z · 版本主题`，空一行后写正文。发布时会使用这份标题和正文。没有对应文件时沿用自动生成的说明。
 
-手动发布时打开 [CI and Release](https://github.com/Liyuhnag/paper-isle/actions/workflows/release.yml)，点 **Run workflow**，选择 `main` 和升级类型。每次手动运行都会基于当前主分支单独发布一个版本。需要重试失败的任务时，使用原任务的 **Re-run failed jobs**。
+手动发布时打开 [CD](https://github.com/Liyuhnag/paper-isle/actions/workflows/release.yml)，点 **Run workflow**，选择 `main` 和升级类型。每次手动运行都会基于当前主分支单独发布一个版本。需要重试失败的任务时，使用原任务的 **Re-run failed jobs**。
 
 正式版本以 `vX.Y.Z` 标签为准。首次发布以项目版本 `0.1.0` 为起点。流水线在构建目录同步 npm、Cargo 和 Tauri 版本，主分支的开发版本保持不变。测试和打包全部通过后，流水线给对应提交打标签、上传 Apple Silicon ZIP 和 SHA-256 校验文件，再公开 Release。
 
