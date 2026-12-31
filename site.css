@@ -207,6 +207,10 @@ picture {
   position: absolute;
 }
 
+.phrase {
+  display: inline-block;
+}
+
 .mono,
 kbd,
 code,
@@ -1238,8 +1242,30 @@ header {
 }
 
 /* ── 5. Open-Source Store Utility Grid & Terminal Card ─── */
-.utility-grid {
+.arch-specs {
   margin-top: var(--s-xxl);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s-lg);
+}
+
+.arch-item {
+  padding-top: var(--s-md);
+  border-top: 1px solid var(--hairline);
+}
+
+.arch-item strong {
+  display: block;
+  color: var(--ink);
+}
+
+.arch-item p {
+  margin-top: var(--s-xs);
+  color: var(--ink-muted-80);
+}
+
+.utility-grid {
+  margin-top: var(--s-xl);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--s-lg);
@@ -1781,6 +1807,7 @@ dialog::backdrop {
     color: var(--link);
   }
 
+  .arch-specs,
   .utility-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1857,6 +1884,7 @@ dialog::backdrop {
     margin: 0 auto;
   }
 
+  .arch-specs,
   .utility-grid {
     grid-template-columns: minmax(0, 1fr);
   }
