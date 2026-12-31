@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "no-debugger": "error",
+    "no-undef": "error"
+  },
+  "overrides": [
+    {
+      "files": ["site/site.ts"],
+      "env": {
+        "browser": true
+      }
+    },
+    {
+      "files": ["site/tools/*.ts"],
+      "env": {
+        "browser": true,
+        "node": true
+      }
+    },
+    {
+      "files": ["scripts/**/*.ts", "src-nsh/examples/*.ts"],
+      "env": {
+        "node": true
+      }
+    }
+  ]
+}

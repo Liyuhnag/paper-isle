@@ -20,24 +20,26 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - &checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            desktop/package-lock.json
-      - run: node --test scripts/release.test.mjs
-      - run: bash scripts/publish-release.test.sh
       - run: npm ci
-      - run: npm --prefix desktop ci
-      - run: npm --prefix desktop test
-      - run: npx playwright install --with-deps chromium
-      - run: npm test
+      - name: Check repository and Git hooks
+        run: |
+          git diff --check HEAD^1 HEAD
+          npm run check
+          npm run test:hooks
+      - run: npm run test:tools
+      - name: Check independent website tools
+        run: |
+          npm --prefix site ci
+          npm --prefix site run typecheck
 
   desktop:
     name: macOS · Apple Silicon
@@ -45,13 +47,12 @@ jobs:
     runs-on: ${{ vars.PAPER_ISLE_MACOS_INTEL == 'true' && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 40
     env:
-      MACOSX_DEPLOYMENT_TARGET: '13.0'
+      MACOSX_DEPLOYMENT_TARGET: '14.0'
     steps:
-      - *checkout
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version-file: .nvmrc
-          cache: npm
+          persist-credentials: false
+      - *node
       - name: Install Rust stable
         id: rust
         run: |
@@ -59,25 +60,27 @@ jobs:
           rustup default stable
           echo "version=$(rustc -V | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
       - name: Check Rust formatting
-        run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+        run: cargo fmt --manifest-path src-nsh/Cargo.toml --check
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
-            src-tauri/target/ci
-          key: macos-26-ci-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+            src-nsh/target/ci
+          key: macos-26-ci-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('src-nsh/Cargo.lock') }}
           restore-keys: |
             macos-26-ci-${{ runner.arch }}-${{ steps.rust.outputs.version }}-
-      - run: npm ci
-      - name: Build editor assets for WebKit
-        run: node scripts/build.mjs --desktop
       - name: Run Rust unit tests
-        run: cargo test --locked --profile ci --manifest-path src-tauri/Cargo.toml --lib
+        run: cargo test --locked --profile ci --manifest-path src-nsh/Cargo.toml
         timeout-minutes: 25
-      - name: Run WebKit smoke test
+      - name: Run NSH smoke test
         shell: bash
         timeout-minutes: 10
         run: |
-          cargo run --locked --profile ci --manifest-path src-tauri/Cargo.toml --example smoke 2>&1 | tee "$RUNNER_TEMP/smoke.log"
-          grep -q 'WebKit smoke test: .*SMOKE_OK' "$RUNNER_TEMP/smoke.log"
+          cargo run --locked --profile ci --manifest-path src-nsh/Cargo.toml --features smoke 2>&1 | tee "$RUNNER_TEMP/smoke.log"
+          grep -q 'NSH smoke test: SMOKE_OK' "$RUNNER_TEMP/smoke.log"
+      - name: Check book import and shelf navigation
+        timeout-minutes: 5
+        env:
+          PAPER_ISLE_SHELF_ONLY: '1'
+        run: cargo run --locked --profile ci --manifest-path src-nsh/Cargo.toml --features smoke
