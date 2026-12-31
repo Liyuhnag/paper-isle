@@ -24,10 +24,10 @@ function syncPaperFinish(dark) {
   const stage = $('#paper-stage')
   if (!stage) return
   const target = dark ? 'ink' : 'wisteria'
-  const btn = doc.querySelector(`.finish-dot[data-paper="${target}"]`)
+  const btn = doc.querySelector(`.finish-chip[data-paper="${target}"]`)
   if (!btn) return
   stage.dataset.paperTheme = target
-  all('.finish-dot').forEach((d) => d.setAttribute('aria-pressed', String(d === btn)))
+  all('.finish-chip').forEach((d) => d.setAttribute('aria-pressed', String(d === btn)))
   const cap = $('#finish-caption')
   if (cap) cap.textContent = btn.dataset.label
 }
@@ -95,7 +95,7 @@ doc.addEventListener('keydown', (event) => {
 })
 globalThis.matchMedia('(min-width:834px)').addEventListener('change', () => openMenu(false))
 
-/* Hero 3D Cursor Tilt */
+/* Subtle Hero 3D Cursor Tilt (no decorative gradients) */
 const macTilt = $('#mac-tilt')
 if (macTilt && globalThis.matchMedia('(pointer: fine)').matches) {
   macTilt.addEventListener('pointermove', (event) => {
@@ -103,18 +103,16 @@ if (macTilt && globalThis.matchMedia('(pointer: fine)').matches) {
     const rect = macTilt.getBoundingClientRect()
     const px = (event.clientX - rect.left) / rect.width
     const py = (event.clientY - rect.top) / rect.height
-    const rx = (0.5 - py) * 6.5
-    const ry = (px - 0.5) * 8.5
+    const rx = (0.5 - py) * 5.5
+    const ry = (px - 0.5) * 7.5
     macTilt.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-2px)`
-    macTilt.style.setProperty('--gx', `${(px * 100).toFixed(1)}%`)
-    macTilt.style.setProperty('--gy', `${(py * 100).toFixed(1)}%`)
   })
   macTilt.addEventListener('pointerleave', () => {
     macTilt.style.transform = ''
   })
 }
 
-/* Apple Panoramic Highlights Carousel */
+/* Panoramic Highlights Carousel */
 const track = $('#gallery-track')
 const cards = all('.gal-card')
 const dots = all('#gallery-dots .dot')
@@ -164,10 +162,10 @@ if (track) {
   updateCarouselUI(0)
 }
 
-/* Apple Finish-Picker Interactive Paper Studio */
+/* Interactive Paper Studio (configurator-option-chip + streaming rewrite + slash) */
 const stage = $('#paper-stage')
 if (stage) {
-  const finishDots = all('.finish-dot')
+  const finishChips = all('.finish-chip')
   const finishCaption = $('#finish-caption')
   const studioDoc = $('#studio-doc')
   const studioCtx = $('#studio-ctx')
@@ -180,12 +178,12 @@ if (stage) {
   const paperSlot = $('#paper-slot')
   const slashPills = all('.slash-pill')
 
-  finishDots.forEach((dot) => {
-    dot.addEventListener('click', () => {
+  finishChips.forEach((chip) => {
+    chip.addEventListener('click', () => {
       manualPaperTheme = true
-      finishDots.forEach((d) => d.setAttribute('aria-pressed', String(d === dot)))
-      stage.dataset.paperTheme = dot.dataset.paper
-      finishCaption.textContent = dot.dataset.label
+      finishChips.forEach((d) => d.setAttribute('aria-pressed', String(d === chip)))
+      stage.dataset.paperTheme = chip.dataset.paper
+      finishCaption.textContent = chip.dataset.label
     })
   })
 
@@ -294,7 +292,7 @@ phoneSteps.forEach((btn, i) => {
   btn.addEventListener('mouseenter', () => focusPhone(i))
 })
 
-/* Single Open-Source Terminal Command Switcher */
+/* Open-Source Terminal Command Switcher */
 const termTabs = all('.term-tab')
 const termCode = $('#term-code')
 const termCopy = $('#term-copy')

@@ -1,4 +1,4 @@
-// Exercise the independently built site across breakpoints, interactions and the bundled demo.
+// Exercise the independently built site across breakpoints, design tokens, interactions and the bundled demo.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -42,6 +42,35 @@ const key = (k) => page.keyboard.press(k)
 try {
   await page.goto(base)
   assert.equal(await page.locator('h1').innerText(), '读有所思，写有所成。')
+
+  // Verify Apple-design-analysis token invariants at 1440px
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const tokens = await page.evaluate(() => {
+    const cs = (sel) => getComputedStyle(document.querySelector(sel))
+    return {
+      heroSize: cs('h1').fontSize,
+      heroWeight: cs('h1').fontWeight,
+      bodySize: cs('body').fontSize,
+      bodyWeight: cs('body').fontWeight,
+      primaryBg: cs('.pill.store-hero').backgroundColor,
+      circleSize: [cs('#gal-next').width, cs('#gal-next').height],
+      cardRadius: cs('.spec-card').borderRadius,
+      vistaRadius: cs('.env-quote-card').borderRadius,
+      hasWeight500: Array.from(document.querySelectorAll('*')).some(
+        (el) => getComputedStyle(el).fontWeight === '500',
+      ),
+    }
+  })
+  assert.equal(tokens.heroSize, '56px')
+  assert.equal(tokens.heroWeight, '600')
+  assert.equal(tokens.bodySize, '17px')
+  assert.equal(tokens.bodyWeight, '400')
+  assert.equal(tokens.primaryBg, 'rgb(0, 102, 204)')
+  assert.deepEqual(tokens.circleSize, ['44px', '44px'])
+  assert.equal(tokens.cardRadius, '18px')
+  assert.equal(tokens.vistaRadius, '0px')
+  assert.equal(tokens.hasWeight500, false)
+
   for (const width of [
     320, 375, 390, 419, 420, 640, 641, 734, 768, 833, 834, 900, 1024, 1068, 1069, 1280, 1440, 1920,
   ]) {
@@ -66,10 +95,22 @@ try {
   assert.equal(new Set(downloads).size, 1)
   assert.ok(downloads[0].endsWith('/v0.2.0/Paper-Isle-v0.2.0-macOS-arm64.zip'))
 
-  // Light / Dark dual theme + reload persistence
+  // Light / Dark dual theme + reload persistence + dark tile surface tokens
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light')
   await click('#theme-toggle')
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
+  const darkSurfaces = await page.evaluate(() => [
+    getComputedStyle(document.querySelector('#overview')).backgroundColor,
+    getComputedStyle(document.querySelector('#highlights')).backgroundColor,
+    getComputedStyle(document.querySelector('#studio')).backgroundColor,
+    getComputedStyle(document.querySelector('footer')).backgroundColor,
+  ])
+  assert.deepEqual(darkSurfaces, [
+    'rgb(0, 0, 0)',
+    'rgb(39, 39, 41)',
+    'rgb(42, 42, 44)',
+    'rgb(37, 37, 39)',
+  ])
   await page.reload()
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark')
   await click('#theme-toggle')
@@ -94,8 +135,8 @@ try {
     await zoomImage.evaluate((img) => img.decode())
     await click('#viewer .close')
 
-    // Apple Finish-Picker Paper Studio: swatch, inline polish, slash cmd, context JSON
-    await click('.finish-dot[data-paper="book"]')
+    // Configurator-chip Paper Studio: finish chip, inline polish, slash cmd, context JSON
+    await click('.finish-chip[data-paper="book"]')
     assert.equal(await page.locator('#paper-stage').getAttribute('data-paper-theme'), 'book')
     await click('#btn-polish')
     assert.equal(await page.locator('#inline-review').isVisible(), true)
@@ -113,8 +154,8 @@ try {
     assert.match(await page.locator('#term-code').innerText(), /shasum -a 256/)
     await click('#term-build')
 
-    // Roadmap modal, iPhone zoom, vista image
-    await click('[data-open="roadmap"]')
+    // Roadmap modal, iPhone zoom, full-bleed vista image
+    await click('#iphone [data-open="roadmap"]')
     assert.ok(await page.locator('#roadmap').isVisible())
     await key('Escape')
     await click('.phones')
@@ -142,7 +183,7 @@ try {
   await page.setViewportSize({ width: 1280, height: 840 })
   await click('.brand')
   const popup = context.waitForEvent('page')
-  await click('.hero .outline')
+  await click('.tile-hero .secondary')
   const editor = await popup
   const heading = editor.locator('.journal .level1')
   await heading.waitFor()
@@ -159,7 +200,7 @@ try {
   console.log(
     'PASS',
     live ? base : directory,
-    '18 widths, dual-theme, carousel, finish-picker studio, OSS terminal, zoom, search, FAQ, demo editing and Markdown export',
+    'Apple-design-analysis tokens, 18 widths, dual-theme, carousel, configurator studio, OSS utility grid, zoom, search, FAQ, demo editing and Markdown export',
   )
 } finally {
   if (errors.length) console.error(errors)
