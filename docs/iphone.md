@@ -53,3 +53,5 @@ cargo test --locked --release --manifest-path src-tauri/Cargo.toml --lib iphone_
 ```
 
 如果增删 Swift 文件或目标，请同步维护 [project.yml](../ios/project.yml)，在 ios 目录用 XcodeGen 生成工程并检查差异。不要提交个人 Team 或签名材料。
+
+iPhone 图标从纸屿的 [SVG 标志](../src-tauri/icons/paper-isle.svg) 导出。更换标志后，在仓库根目录运行 `node scripts/iphone-icon.mjs` 并提交生成的 PNG。导出脚本使用 Playwright 的 Chromium，去掉 Mac 图标的边距和阴影。iOS 使用铺满方形的不透明底色，圆角由系统绘制。
