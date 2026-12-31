@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#101426" media="(prefers-color-scheme: dark)">
+  <title>纸屿 Paper Isle · 为中文写作设计的 Mac Markdown 编辑器</title>
+  <meta name="description" content="纸屿是为中文写作设计的本地 Markdown 编辑器。选中文字按 ⌘ J，用 Mac 上已登录的 Codex 或 Claude Code 对照改稿。用拼音插入表格，文稿和图片留在自己的文件夹里。">
+  <link rel="canonical" href="https://liyuhnag.github.io/paper-isle/">
+  <meta property="og:title" content="纸屿 Paper Isle · 让写代码的 AI，做你的编辑。">
+  <meta property="og:description" content="选中文字，直接在原文旁和 Codex 或 Claude Code 改稿。支持中文拼音排版，读写本地 Markdown 文件。">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:url" content="https://liyuhnag.github.io/paper-isle/">
+  <meta property="og:image" content="https://liyuhnag.github.io/paper-isle/assets/daybreak-share.jpg">
+  <meta property="og:image:alt" content="纸屿 Mac 版正在编辑一篇山野漫游计划">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
+  <link rel="apple-touch-icon" href="assets/touch.png">
+  <link rel="preload" as="image" href="assets/daybreak.webp">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="site.js"></script>
+</head>
+<body>
+  <svg aria-hidden="true" width="0" height="0" class="symbols" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="isle" viewBox="0 0 32 34" stroke="none" fill="currentColor">
+      <path opacity=".8" d="M2 12.6 30.7 3 15.5 20Z"/><path d="m2 12.6 13.5 7.3L30.7 3 20 26.3Z"/>
+      <path opacity=".93" d="M7.5 19.3 16.5 23.7 30.7 3l-6.6 29.6Z"/><path opacity=".55" d="M7.5 19.3 24 32.6l-12.9-3.3Z"/>
+    </symbol>
+    <symbol id="github" viewBox="0 0 24 24" stroke="none" fill="currentColor"><path d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.59.1.8-.25.8-.56v-2.17c-3.25.7-3.94-1.37-3.94-1.37-.53-1.34-1.3-1.7-1.3-1.7-1.06-.73.08-.72.08-.72 1.17.08 1.79 1.2 1.79 1.2 1.04 1.8 2.73 1.28 3.4.98.1-.75.41-1.27.74-1.56-2.6-.3-5.32-1.3-5.32-5.79 0-1.28.45-2.33 1.2-3.15-.12-.29-.52-1.49.11-3.1 0 0 .98-.32 3.2 1.2a11.1 11.1 0 0 1 5.83 0c2.22-1.52 3.2-1.2 3.2-1.2.63 1.61.23 2.81.11 3.1.75.82 1.2 1.87 1.2 3.15 0 4.5-2.73 5.49-5.33 5.78.42.37.79 1.08.79 2.18v3.17c0 .31.21.67.81.56A11.6 11.6 0 0 0 12 .7Z"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="spark" viewBox="0 0 24 24"><path d="m12 3 1.9 6.1L20 11l-6.1 1.9L12 19l-1.9-6.1L4 11l6.1-1.9Z"/></symbol>
+    <symbol id="tick" viewBox="0 0 24 24"><path d="M4 12.5 9 18 20 6"/></symbol>
+    <symbol id="text-file" viewBox="0 0 24 24"><path d="M5 2.5h9L20 9v12.5H5zm9 0V9h6m-11 4h7m-7 4h5"/></symbol>
+    <symbol id="photo" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="8" cy="9" r="2"/><path d="m4 19 5-5 3 3 5-6 5 6"/></symbol>
+  </svg>
+  <a class="skip" href="#overview">跳到正文</a>
+  <header>
+    <nav class="topbar wrap" aria-label="纸屿导航">
+      <a href="#overview" class="brand" aria-label="纸屿 Paper Isle 首页"><svg aria-hidden="true"><use href="#isle"/></svg>纸屿<span>Paper Isle</span></a>
+      <div class="chapters">
+        <a href="#project">多文件编辑</a>
+        <a href="#highlights">拼音排版</a>
+        <a href="#agent">对照润色</a>
+        <a href="#files">本地文稿</a>
+        <a href="#iphone">阅读计划</a>
+      </div>
+      <div class="nav-actions">
+        <a class="repo" href="https://github.com/Liyuhnag/paper-isle" aria-label="在 GitHub 查看纸屿源码"><svg class="i" aria-hidden="true"><use href="#github"/></svg></a>
+        <a class="pill" href="https://github.com/Liyuhnag/paper-isle/releases/download/v0.3.0/Paper-Isle-v0.3.0-macOS-arm64.zip" aria-label="下载纸屿 Mac 版 v0.3.0">下载</a>
+      </div>
+    </nav>
+    <div class="progress" aria-hidden="true"></div>
+  </header>
+
+  <main>
+    <section class="tile-hero" id="overview" aria-labelledby="hero-title">
+      <div class="wrap">
+        <p class="hero-kicker"><span>v0.3.0</span> 本地 Markdown 编辑器 · 支持拼音排版</p>
+        <h1 id="hero-title">让写代码的 AI，<span>做你的编辑。</span></h1>
+        <p class="hero-sub">选中一句，按 <kbd>⌘ J</kbd>，<span>直接用你已登录的</span> <strong>Codex</strong> 或 <strong>Claude Code</strong> 改稿。</p>
+        <div class="cta-row">
+          <a class="pill store-hero" href="https://github.com/Liyuhnag/paper-isle/releases/download/v0.3.0/Paper-Isle-v0.3.0-macOS-arm64.zip"><svg class="i" aria-hidden="true"><use href="#download"/></svg>下载 Mac 版</a>
+          <a class="pill secondary" href="demo/index.html" target="_blank" rel="noopener" aria-label="在新标签页在线体验纸屿，AI 使用示例回复">在线体验 <svg class="i" aria-hidden="true"><use href="#external"/></svg></a>
+        </div>
+        <p class="hero-meta">免费开源 <span>·</span> macOS 14 及以上 <span>·</span> Apple 芯片</p>
+        <svg class="flight" viewBox="0 0 220 115" aria-hidden="true">
+          <path class="trail" pathLength="1" d="M6 93C72 104 120 36 88 42C55 48 101 124 192 24"/>
+          <use class="plane" href="#isle" width="32" height="34" x="-16" y="-17"/>
+        </svg>
+        <figure class="mac" aria-label="纸屿改稿演示：选中《山野漫游计划》的标题，按 ⌘ J 请 Codex 提出新标题，采纳后原处变为《去山里，等一场日落》。">
+          <div class="mac-title" aria-hidden="true"><span></span>纸屿</div>
+          <div class="editor-frame" data-enter aria-hidden="true">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="assets/editor-dark.webp 1200w, assets/editor-dark@2x.webp 2400w" sizes="(max-width: 640px) 182vw, (max-width: 833px) 94vw, (max-width: 1412px) 70vw, 960px">
+              <img src="assets/editor-light.webp" srcset="assets/editor-light.webp 1200w, assets/editor-light@2x.webp 2400w" sizes="(max-width: 640px) 182vw, (max-width: 833px) 94vw, (max-width: 1412px) 70vw, 960px" width="1200" height="740" alt="" fetchpriority="high">
+            </picture>
+            <div class="live-title">
+              <span class="draft-title">山野漫游计划</span>
+              <span class="edited-title">去山里，等一场日落</span>
+              <span class="shortcut">⌘ J</span>
+            </div>
+            <div class="assistant-pane">
+              <p class="request">从正文里挑一个画面，<br>给手记换个标题。</p>
+              <p class="reference">所选文字 · 第 1 行</p>
+              <p class="sender"><svg class="i"><use href="#spark"/></svg>Codex <span>示例回复</span></p>
+              <p class="answer">去山里，等一场日落</p>
+              <div class="acceptance">
+                <span class="accept">替换选区<svg class="pointer" viewBox="0 0 28 32"><path fill="#272041" stroke="#fff" stroke-width="2" stroke-linejoin="round" d="M3 2 4 25 10 19 15 30 21 27 16 17 25 17Z"/></svg></span>
+                <span class="applied"><svg class="i"><use href="#tick"/></svg>已采纳到草稿</span>
+              </div>
+            </div>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section class="project" id="project" aria-labelledby="project-title">
+      <div class="wrap split">
+        <div class="story" data-enter>
+          <p class="label">一条指令 · 多份文稿</p>
+          <h2 id="project-title">行程变了，<br>通知也一起改。</h2>
+          <p>在对话里用 <kbd>@</kbd> 引用行程表和出发通知。集合时间有变，告诉助手一次就够了。</p>
+          <p>纸屿默认只给建议。开启<span class="term">「自动接受编辑」</span>后，助手能直接改项目文件，纸屿会列出改过的文稿供你核对。</p>
+        </div>
+        <figure class="change-map" data-enter aria-label="跨文稿改写示例，两份文稿的集合时间从八点改为八点半">
+          <figcaption><svg aria-hidden="true"><use href="#isle"/></svg>把周六的集合时间推迟半小时。</figcaption>
+          <svg class="branches" viewBox="0 0 480 94" preserveAspectRatio="none" aria-hidden="true">
+            <path pathLength="1" d="M240 0 C240 75 112 18 112 94"/>
+            <path pathLength="1" d="M240 0 C240 75 368 18 368 94"/>
+          </svg>
+          <div class="documents">
+            <div class="change">
+              <p><svg class="i" aria-hidden="true"><use href="#text-file"/></svg>行程表.md <svg class="i" aria-hidden="true"><use href="#tick"/></svg></p>
+              <div><del>08:00</del><ins>08:30</ins></div>
+              <small>在车站西口集合</small>
+            </div>
+            <div class="change">
+              <p><svg class="i" aria-hidden="true"><use href="#text-file"/></svg>出发通知.md <svg class="i" aria-hidden="true"><use href="#tick"/></svg></p>
+              <div><del>08:00</del><ins>08:30</ins></div>
+              <small>请准时到达集合点</small>
+            </div>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section class="writing" id="highlights" aria-labelledby="writing-title">
+      <div class="wrap split">
+        <div class="story" data-enter>
+          <p class="label">中文拼音 · 即时排版</p>
+          <h2 id="writing-title">会打拼音，<br>就会排版。</h2>
+          <p>输入 <kbd>/bg</kbd>，也就是「表格」的拼音首字母，回车就能插入表格。<kbd>/yy</kbd> 插入引用，<kbd>/dmk</kbd> 插入代码块。</p>
+          <p>表格里的字可以直接改，列宽可以拖。写好一份行程，还能把表格单独导出为 CSV。</p>
+        </div>
+        <figure data-enter class="manuscript" aria-label="输入斜杠命令，将行程排成表格的示例">
+          <div class="paper">
+            <img class="camera" src="assets/camera.webp" alt="" loading="lazy" width="724" height="468">
+            <p class="paper-title">去山里，等一场日落</p>
+            <blockquote>把周末交给山野，听风穿过松林。</blockquote>
+            <p class="paper-heading">行程安排</p>
+            <div class="typeset">
+              <div class="command" aria-hidden="true">
+                <span class="typing">/bg</span>
+                <div class="suggestion"><span class="table-icon"></span>表格 <small>biǎo gé</small><kbd>↵</kbd></div>
+              </div>
+              <table>
+                <thead><tr><th>时间</th><th>去处</th><th>想做的事</th></tr></thead>
+                <tbody>
+                  <tr><td>傍晚</td><td>湖边栈道</td><td>等灯塔亮起</td></tr>
+                  <tr><td>清晨</td><td>山顶木屋</td><td>看第一束光落在雪山上</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section id="agent" class="night" aria-labelledby="agent-title">
+      <img loading="lazy" class="night-sky" src="assets/nightfall.webp" width="1922" height="818" alt="">
+      <div class="wrap">
+        <div class="story" data-enter>
+          <p class="label">AI 改稿 · 默认只读建议</p>
+          <h2 id="agent-title"><span>AI 提建议，</span><span>你来定稿。</span></h2>
+          <p><span>选中一段，纸屿会带上文件名、章节和行号。发送前，你能核对引用的内容。</span><br><span>采纳只更新草稿，按 <kbd>⌘ S</kbd> 才保存到原文件。</span></p>
+        </div>
+        <figure data-enter class="rewrite" aria-label="AI 润色示例">
+          <p class="original">天黑了，对岸的灯塔亮了。</p>
+          <p class="instruction"><svg aria-hidden="true" class="i"><use href="#spark"/></svg>把「亮了」写成眼前的画面</p>
+          <p class="revision"><span>天一黑，灯塔的光</span><span>就从对岸一直铺到脚边。</span></p>
+        </figure>
+      </div>
+    </section>
+
+    <section id="files" class="local" aria-labelledby="files-title">
+      <div class="wrap split">
+        <div class="story" data-enter>
+          <p class="label">本地 Markdown · 无需注册</p>
+          <h2 id="files-title">换个编辑器，<br>照样接着写。</h2>
+          <p>直接打开原来的笔记目录。文章是普通的 <strong>.md</strong> 文件，粘贴的照片默认放在 <strong>images/</strong> 里。把文件夹拷走，图文一起走。</p>
+          <p>如果 Git 或其他编辑器改了同一份文件，纸屿会保留未保存的草稿，提醒你另存副本。</p>
+        </div>
+        <figure data-enter class="folder">
+          <img src="assets/notebook.webp" width="1040" height="780" loading="lazy" alt="蓝色文件夹里装着手稿、湖边的照片和一片蕨叶，旁边停着一只纸船。">
+          <div class="saved-files" aria-hidden="true">
+            <span><svg class="i"><use href="#text-file"/></svg>山野漫游计划.md<svg class="i"><use href="#tick"/></svg></span>
+            <span><svg class="i"><use href="#photo"/></svg>images/雪山.webp<svg class="i"><use href="#tick"/></svg></span>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section class="reading" id="iphone" aria-labelledby="iphone-title">
+      <div class="wrap">
+        <div class="story" data-enter>
+          <p class="label">iPhone 个人开发版 · 尚未发布到 App Store</p>
+          <h2 id="iphone-title"><span>合上电脑，</span><span>换个地方读初稿。</span></h2>
+          <p><span>用纸屿 iPhone 开发版扫码，带走一份只读初稿。</span><br>手动分享当前文稿，离线也能读。批注同步仍在规划中。</p>
+        </div>
+        <figure data-enter class="phones" aria-label="纸屿 iPhone 概念设计">
+          <img src="assets/phones.webp" srcset="assets/phones.webp 1080w, assets/phones@2x.webp 2070w" sizes="(max-width: 840px) 94vw, 820px" width="1380" height="920" alt="iPhone 概念图，从左到右分别是私人书架、划线阅读和 AI 问答。" loading="lazy">
+        </figure>
+      </div>
+    </section>
+
+    <section id="start" class="closing" aria-labelledby="closing-title">
+      <img class="vista" src="assets/vista.webp" srcset="assets/vista.webp 1280w, assets/vista@2x.webp 2172w" sizes="100vw" width="2172" height="724" alt="" loading="lazy">
+      <div class="wrap" data-enter>
+        <svg class="mark" aria-hidden="true"><use href="#isle"/></svg>
+        <h2 id="closing-title">读有所思，写有所成。</h2>
+        <div class="cta-row">
+          <a class="pill store-hero" href="https://github.com/Liyuhnag/paper-isle/releases/download/v0.3.0/Paper-Isle-v0.3.0-macOS-arm64.zip"><svg class="i" aria-hidden="true"><use href="#download"/></svg>下载 Mac 版</a>
+          <a class="pill secondary" href="demo/index.html" target="_blank" rel="noopener" aria-label="在新标签页在线体验纸屿，AI 使用示例回复">在线体验 <svg class="i" aria-hidden="true"><use href="#external"/></svg></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="support">
+    <div class="wrap">
+      <div class="foot-row">
+        <a href="#overview" class="brand" aria-label="纸屿 Paper Isle 回到顶部"><svg aria-hidden="true"><use href="#isle"/></svg>纸屿<span>Paper Isle</span></a>
+        <nav aria-label="帮助与开源">
+          <a href="https://github.com/Liyuhnag/paper-isle/blob/main/docs/guide.md">使用指南</a>
+          <a href="https://github.com/Liyuhnag/paper-isle/releases">版本记录</a>
+          <a href="https://github.com/Liyuhnag/paper-isle">GitHub</a>
+        </nav>
+      </div>
+      <p>Mac 版 v0.3.0 适用于 Apple 芯片和 macOS 14 及以上版本。安装包使用临时签名，尚未经过 Apple 公证。<a href="https://github.com/Liyuhnag/paper-isle/blob/main/docs/development.md#校验安装包">校验安装包</a></p>
+      <p>在线体验保留 v0.2.0 的编辑示例，使用示例回复。Mac 版可接入本机的 Codex 和 Claude Code，相关工具可能调用云端模型并消耗账户额度。</p>
+    </div>
+  </footer>
+</body>
+</html>
