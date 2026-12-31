@@ -71,7 +71,9 @@ cargo test --release --manifest-path src-tauri/Cargo.toml --lib local_cli_write_
 
 ## 发布 macOS 版本
 
-日常开发使用功能分支，向 `main` 提交 PR。PR 会运行编辑器回归测试、Rust 测试、WebKit 桌面测试和 macOS 打包验证。合并后，流水线会重新验证实际进入主分支的提交，通过后自动发布到 [GitHub Releases](https://github.com/Liyuhnag/paper-isle/releases)。
+**CI 检查**　向 `main` 提交 PR 时，`Editor and storage tests` 运行编辑器、存储和发布脚本测试，`macOS · Apple Silicon` 检查 Rust 格式、运行单元测试和 WebKit 原生窗口测试。测试会编译所需代码，PR 不生成 macOS 应用包或安装 ZIP。
+
+**CD 发布**　提交进入 `main` 或在 `main` 手动发版时，流水线重新运行两项检查。全部通过后才计算版本。只有本次需要发布时，才会在独立的 macOS 任务中打包、验证并上传产物，随后发布到 [GitHub Releases](https://github.com/Liyuhnag/paper-isle/releases)。
 
 | 触发方式 | 版本变化示例 |
 | --- | --- |
@@ -79,7 +81,7 @@ cargo test --release --manifest-path src-tauri/Cargo.toml --lib local_cli_write_
 | 手动选择 `minor` | `v0.1.1 → v0.2.0` |
 | 手动选择 `major` | `v0.2.0 → v1.0.0` |
 
-要让合并后的检查照常运行、仅手动发布次版本或大版本，可在合并提交标题末尾添加 `[manual release]`，本次合并就不会自动发布修订版。将审核后的发布说明保存为 `docs/releases/vX.Y.Z.md`，首行使用 `# 纸屿 vX.Y.Z · 版本主题`，空一行后写正文。发布时会使用这份标题和正文。没有对应文件时沿用自动生成的说明。
+要让合并后的检查照常运行、仅手动发布次版本或大版本，可在合并提交标题末尾添加 `[manual release]`，本次合并将跳过打包和发布。将审核后的发布说明保存为 `docs/releases/vX.Y.Z.md`，首行使用 `# 纸屿 vX.Y.Z · 版本主题`，空一行后写正文。发布时会使用这份标题和正文。没有对应文件时沿用自动生成的说明。
 
 手动发布时打开 [CI and Release](https://github.com/Liyuhnag/paper-isle/actions/workflows/release.yml)，点 **Run workflow**，选择 `main` 和升级类型。每次手动运行都会基于当前主分支单独发布一个版本。需要重试失败的任务时，使用原任务的 **Re-run failed jobs**。
 
@@ -89,7 +91,7 @@ cargo test --release --manifest-path src-tauri/Cargo.toml --lib local_cli_write_
 
 默认使用 Apple Silicon 构建机。如果 GitHub 提示无法分配 ARM64 构建机且任务没有执行任何步骤，可将仓库 Actions 变量 `PAPER_ISLE_MACOS_INTEL` 设为 `true`，让后续任务改用 `macos-26-intel`。删除该变量即可恢复默认。已经发布的版本不受影响。
 
-备用模式在 Intel Mac 上运行 Rust 和 WebKit 测试，再为 `aarch64-apple-darwin` 交叉编译。两种模式都会解压 ZIP，校验应用签名和 ARM64 架构，发布时还会核对版本号。Intel 构建机无法运行 ARM64 应用，使用备用模式时可在 Apple Silicon Mac 上运行 `npm run desktop:test` 和 `npm run desktop:smoke` 补充验证。
+备用模式在 Intel Mac 上运行 Rust 和 WebKit 测试，发布时为 `aarch64-apple-darwin` 交叉编译。两种模式的发布任务都会解压 ZIP，校验应用签名、ARM64 架构和版本号。Intel 构建机无法运行 ARM64 应用，使用备用模式时可在 Apple Silicon Mac 上运行 `npm run desktop:test` 和 `npm run desktop:smoke` 补充验证。
 
 ## 校验安装包
 
