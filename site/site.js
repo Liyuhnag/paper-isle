@@ -14,24 +14,29 @@ function notify(message) {
   toastTimer = globalThis.setTimeout(() => toast.classList.remove('show'), 2000)
 }
 
-/* Light / Dark Dual Theme with Circular View Transition Ripple */
+/* Light / Dark Theme with Circular View Transition Ripple */
 const themeBtn = $('#theme-toggle')
 const themeMeta = $('#theme-meta')
 let manualPaperTheme = false
-function syncDefaultPaperTheme(dark) {
+
+function syncPaperFinish(dark) {
   if (manualPaperTheme) return
-  const card = $('#slash-playground')
-  if (!card) return
+  const stage = $('#paper-stage')
+  if (!stage) return
   const target = dark ? 'ink' : 'wisteria'
-  card.dataset.paperTheme = target
-  all('.swatch-btn').forEach((s) => s.setAttribute('aria-pressed', String(s.dataset.paper === target)))
+  const btn = doc.querySelector(`.finish-dot[data-paper="${target}"]`)
+  if (!btn) return
+  stage.dataset.paperTheme = target
+  all('.finish-dot').forEach((d) => d.setAttribute('aria-pressed', String(d === btn)))
+  const cap = $('#finish-caption')
+  if (cap) cap.textContent = btn.dataset.label
 }
 
 function applyTheme(theme, persist) {
   const dark = theme === 'dark'
   doc.documentElement.dataset.theme = dark ? 'dark' : 'light'
-  syncDefaultPaperTheme(dark)
-  if (themeMeta) themeMeta.content = dark ? '#141416' : '#f5f5f7'
+  syncPaperFinish(dark)
+  if (themeMeta) themeMeta.content = dark ? '#000000' : '#ffffff'
   if (themeBtn) {
     themeBtn.setAttribute('aria-pressed', String(dark))
     themeBtn.setAttribute('aria-label', dark ? '切换到浅色模式' : '切换到深色模式')
@@ -90,18 +95,16 @@ doc.addEventListener('keydown', (event) => {
 })
 globalThis.matchMedia('(min-width:834px)').addEventListener('change', () => openMenu(false))
 
-/* Hero 3D Cursor Tilt & Ambient Aura */
+/* Hero 3D Cursor Tilt */
 const macTilt = $('#mac-tilt')
-const heroSection = $('#overview')
-const heroAura = $('#hero-aura')
 if (macTilt && globalThis.matchMedia('(pointer: fine)').matches) {
   macTilt.addEventListener('pointermove', (event) => {
     if (reducedMotion()) return
     const rect = macTilt.getBoundingClientRect()
     const px = (event.clientX - rect.left) / rect.width
     const py = (event.clientY - rect.top) / rect.height
-    const rx = (0.5 - py) * 7
-    const ry = (px - 0.5) * 9
+    const rx = (0.5 - py) * 6.5
+    const ry = (px - 0.5) * 8.5
     macTilt.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-2px)`
     macTilt.style.setProperty('--gx', `${(px * 100).toFixed(1)}%`)
     macTilt.style.setProperty('--gy', `${(py * 100).toFixed(1)}%`)
@@ -110,264 +113,175 @@ if (macTilt && globalThis.matchMedia('(pointer: fine)').matches) {
     macTilt.style.transform = ''
   })
 }
-if (heroSection && heroAura && globalThis.matchMedia('(pointer: fine)').matches) {
-  heroSection.addEventListener('pointermove', (event) => {
-    if (reducedMotion()) return
-    const rect = heroSection.getBoundingClientRect()
-    const dx = ((event.clientX - rect.left) / rect.width - 0.5) * 44
-    const dy = ((event.clientY - rect.top) / rect.height - 0.5) * 26
-    heroAura.style.transform = `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px))`
-  })
+
+/* Apple Panoramic Highlights Carousel */
+const track = $('#gallery-track')
+const cards = all('.gal-card')
+const dots = all('#gallery-dots .dot')
+const prevBtn = $('#gal-prev')
+const nextBtn = $('#gal-next')
+let currentSlide = 0
+
+function updateCarouselUI(index) {
+  currentSlide = Math.max(0, Math.min(cards.length - 1, index))
+  dots.forEach((dot, i) => dot.setAttribute('aria-selected', String(i === currentSlide)))
+  if (prevBtn) prevBtn.disabled = currentSlide === 0
+  if (nextBtn) nextBtn.disabled = currentSlide === cards.length - 1
 }
 
-/* Cursor-Tracking Spotlight on Cards */
-if (globalThis.matchMedia('(pointer: fine)').matches) {
-  for (const card of all('.spotlight')) {
-    card.addEventListener('pointermove', (event) => {
-      const rect = card.getBoundingClientRect()
-      card.style.setProperty('--mx', `${(event.clientX - rect.left).toFixed(1)}px`)
-      card.style.setProperty('--my', `${(event.clientY - rect.top).toFixed(1)}px`)
-    })
-  }
+function goSlide(index) {
+  const target = Math.max(0, Math.min(cards.length - 1, index))
+  const card = cards[target]
+  if (!card || !track) return
+  const pad = parseFloat(globalThis.getComputedStyle(track).paddingLeft) || 24
+  track.scrollTo({ left: card.offsetLeft - pad, behavior: reducedMotion() ? 'auto' : 'smooth' })
+  updateCarouselUI(target)
 }
 
-/* Feature Tabs + Spring-Sliding Pill Glider */
-const modesBar = $('.modes')
-const glider = $('#tab-glider')
-const tabs = all('#features [role=tab]')
-function syncGlider(activeTab) {
-  if (!glider || !activeTab) return
-  glider.style.width = `${activeTab.offsetWidth}px`
-  glider.style.transform = `translateX(${activeTab.offsetLeft}px)`
-  modesBar.classList.add('ready')
-}
-function chooseTab(tab) {
-  tabs.forEach((button) => {
-    const current = button === tab
-    button.setAttribute('aria-selected', String(current))
-    button.tabIndex = current ? 0 : -1
-    doc.getElementById(button.getAttribute('aria-controls')).hidden = !current
-  })
-  syncGlider(tab)
-}
-tabs.forEach((button, i) => {
-  button.addEventListener('click', () => chooseTab(button))
-  button.addEventListener('keydown', (event) => {
-    const nextIndex = {
-      ArrowLeft: (i + tabs.length - 1) % tabs.length,
-      ArrowRight: (i + 1) % tabs.length,
-      Home: 0,
-      End: tabs.length - 1,
-    }[event.key]
-    if (nextIndex === undefined) return
-    event.preventDefault()
-    chooseTab(tabs[nextIndex])
-    tabs[nextIndex].focus()
-  })
-})
-syncGlider(tabs.find((t) => t.getAttribute('aria-selected') === 'true'))
-globalThis.addEventListener('resize', () => {
-  syncGlider(tabs.find((t) => t.getAttribute('aria-selected') === 'true'))
-})
+prevBtn?.addEventListener('click', () => goSlide(currentSlide - 1))
+nextBtn?.addEventListener('click', () => goSlide(currentSlide + 1))
+dots.forEach((dot, i) => dot.addEventListener('click', () => goSlide(i)))
 
-/* Tile A: Interactive Paper Isle Theme & / Slash Command Playground */
-const playground = $('#slash-playground')
-if (playground) {
-  const swatches = all('.swatch-btn')
-  const playTabs = all('.mini-tab')
-  const slashSlot = $('#slash-slot')
-  const slashFeedback = $('#slash-feedback')
-  const slashChips = all('.slash-chip')
-
-  swatches.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      manualPaperTheme = true
-      swatches.forEach((s) => s.setAttribute('aria-pressed', String(s === btn)))
-      playground.dataset.paperTheme = btn.dataset.paper
-      slashFeedback.textContent = `已切换「${btn.textContent.trim()}」主题`
-    })
-  })
-
-  playTabs.forEach((tab) => {
-    tab.addEventListener('click', () => {
-      playTabs.forEach((t) => {
-        const current = t === tab
-        t.setAttribute('aria-selected', String(current))
-        doc.getElementById(t.getAttribute('aria-controls')).hidden = !current
+if (track) {
+  let scrollRaf
+  track.addEventListener('scroll', () => {
+    globalThis.cancelAnimationFrame(scrollRaf)
+    scrollRaf = globalThis.requestAnimationFrame(() => {
+      const pad = parseFloat(globalThis.getComputedStyle(track).paddingLeft) || 24
+      const left = track.scrollLeft + pad
+      let best = 0
+      let minDist = Infinity
+      cards.forEach((card, i) => {
+        const dist = Math.abs(card.offsetLeft - left)
+        if (dist < minDist) {
+          minDist = dist
+          best = i
+        }
       })
+      updateCarouselUI(best)
     })
-  })
-
-  const blocks = {
-    h2: ['已执行 /2 · 二级标题', '<h5>傍晚沿着河岸散步</h5>'],
-    table: [
-      '已执行 /bg · 可编辑表格',
-      '<table class="mini-table"><thead><tr><th>地点</th><th>随笔要点</th></tr></thead><tbody><tr><td>鸭川河岸</td><td>雨后风很轻，白鹭在浅水里等鱼</td></tr><tr><td>旧书店</td><td>挑一张明信片夹进书页</td></tr></tbody></table>',
-    ],
-    code: [
-      '已执行 /dmk · 语法高亮代码块',
-      '<pre class="mini-code mono">$ shasum -a 256 -c Paper-Isle-v0.2.0.sha256\nPaper-Isle-v0.2.0-macOS-arm64.zip: OK</pre>',
-    ],
-    quote: [
-      '已执行 /yy · 文学引用块',
-      '<blockquote>「把周末交给山野，去听风穿过松林的声音。」</blockquote>',
-    ],
-  }
-
-  slashChips.forEach((chip) => {
-    chip.addEventListener('click', () => {
-      const [label, html] = blocks[chip.dataset.cmd]
-      slashChips.forEach((c) => c.classList.toggle('active', c === chip))
-      slashFeedback.textContent = label
-      slashSlot.innerHTML = html
-    })
-  })
+  }, { passive: true })
+  updateCarouselUI(0)
 }
 
-/* Tile B: Live Streaming Agent Rewrite + Interactive Diff + Context JSON */
-const diffDemo = $('#diff-demo')
-if (diffDemo) {
-  const status = $('#diff-status')
-  const proposal = $('#diff-proposal')
-  const suggestion = $('#diff-suggestion')
-  const result = $('#diff-result')
-  const controls = $('#diff-controls')
-  const resetWrap = $('#diff-reset-wrap')
-  const wbTabs = all('.wb-btn')
-  const streamBtn = $('#diff-stream')
+/* Apple Finish-Picker Interactive Paper Studio */
+const stage = $('#paper-stage')
+if (stage) {
+  const finishDots = all('.finish-dot')
+  const finishCaption = $('#finish-caption')
+  const studioDoc = $('#studio-doc')
+  const studioCtx = $('#studio-ctx')
+  const btnCtx = $('#btn-ctx')
+  const btnPolish = $('#btn-polish')
+  const reviewBox = $('#inline-review')
+  const reviewText = $('#review-text')
+  const reviewStatus = $('#review-status')
+  const sentence = $('#paper-sentence')
+  const paperSlot = $('#paper-slot')
+  const slashPills = all('.slash-pill')
 
-  const variants = [
+  finishDots.forEach((dot) => {
+    dot.addEventListener('click', () => {
+      manualPaperTheme = true
+      finishDots.forEach((d) => d.setAttribute('aria-pressed', String(d === dot)))
+      stage.dataset.paperTheme = dot.dataset.paper
+      finishCaption.textContent = dot.dataset.label
+    })
+  })
+
+  btnCtx.addEventListener('click', () => {
+    const showCtx = studioCtx.hidden
+    studioCtx.hidden = !showCtx
+    studioDoc.hidden = showCtx
+    btnCtx.setAttribute('aria-pressed', String(showCtx))
+    btnCtx.textContent = showCtx ? '返回文稿' : '上下文 JSON'
+  })
+
+  const originalSentence = '等一场日落，再看清晨的第一缕光落在雪山上。'
+  const rewrites = [
     '看暮色落进松林，再等清晨的第一缕光照亮雪山。',
     '在湖岸守一场暮色，翌日迎着第一束晨光看雪山醒来。',
     '慢慢等日落沉进山谷，清晨推开门就能望见雪线泛金。',
   ]
-  let variantIdx = 0
+  let rewriteIdx = 0
   let streamTimer
 
-  wbTabs.forEach((tab) => {
-    tab.addEventListener('click', () => {
-      wbTabs.forEach((btn) => {
-        const current = btn === tab
-        btn.setAttribute('aria-selected', String(current))
-        doc.getElementById(btn.getAttribute('aria-controls')).hidden = !current
-      })
-      if (tab.id === 'wb-tab-ctx') {
-        status.textContent = '发送前可见'
-      } else {
-        setDiffState(diffDemo.dataset.state || 'pending')
+  function streamRewrite(idx) {
+    globalThis.clearInterval(streamTimer)
+    studioCtx.hidden = true
+    studioDoc.hidden = false
+    btnCtx.setAttribute('aria-pressed', 'false')
+    btnCtx.textContent = '上下文 JSON'
+    reviewBox.hidden = false
+    const full = rewrites[idx]
+    if (reducedMotion()) {
+      reviewText.textContent = full
+      reviewStatus.textContent = 'Codex · 只读建议'
+      return
+    }
+    let pos = 0
+    reviewText.textContent = ''
+    reviewText.classList.add('streaming')
+    reviewStatus.textContent = 'Codex 流式生成中…'
+    streamTimer = globalThis.setInterval(() => {
+      pos += 2
+      reviewText.textContent = full.slice(0, pos)
+      if (pos >= full.length) {
+        globalThis.clearInterval(streamTimer)
+        reviewText.textContent = full
+        reviewText.classList.remove('streaming')
+        reviewStatus.textContent = 'Codex · 只读建议'
       }
+    }, 26)
+  }
+
+  btnPolish.addEventListener('click', () => {
+    if (sentence.classList.contains('accepted')) {
+      sentence.textContent = originalSentence
+      sentence.classList.remove('accepted')
+    }
+    streamRewrite(rewriteIdx)
+  })
+
+  $('#review-next').addEventListener('click', () => {
+    rewriteIdx = (rewriteIdx + 1) % rewrites.length
+    streamRewrite(rewriteIdx)
+  })
+
+  $('#review-accept').addEventListener('click', () => {
+    globalThis.clearInterval(streamTimer)
+    reviewText.classList.remove('streaming')
+    sentence.textContent = rewrites[rewriteIdx]
+    sentence.classList.add('accepted')
+    reviewBox.hidden = true
+    notify('已采纳改写建议，按 ⌘ S 才会写回本地文件')
+  })
+
+  $('#review-cancel').addEventListener('click', () => {
+    globalThis.clearInterval(streamTimer)
+    reviewBox.hidden = true
+  })
+
+  const blocks = {
+    quote: '<blockquote class="paper-quote">把周末交给山野，去听风穿过松林的声音。</blockquote>',
+    h2: '<h4 class="paper-h2">傍晚沿着河岸散步</h4>',
+    table:
+      '<table class="paper-table"><thead><tr><th>地点</th><th>随笔要点</th></tr></thead><tbody><tr><td>鸭川河岸</td><td>雨后风很轻，白鹭在浅水里等鱼</td></tr><tr><td>旧书店</td><td>挑一张明信片夹进书页</td></tr></tbody></table>',
+    code: '<pre class="paper-code mono">$ shasum -a 256 -c Paper-Isle-v0.2.0-macOS-arm64.zip.sha256\nPaper-Isle-v0.2.0-macOS-arm64.zip: OK</pre>',
+  }
+  slashPills.forEach((pill) => {
+    pill.addEventListener('click', () => {
+      studioCtx.hidden = true
+      studioDoc.hidden = false
+      btnCtx.setAttribute('aria-pressed', 'false')
+      btnCtx.textContent = '上下文 JSON'
+      slashPills.forEach((p) => p.classList.toggle('active', p === pill))
+      paperSlot.innerHTML = blocks[pill.dataset.cmd]
     })
   })
-
-  function setDiffState(state) {
-    globalThis.clearInterval(streamTimer)
-    suggestion.parentElement.classList.remove('streaming')
-    diffDemo.dataset.state = state
-    const pending = state === 'pending'
-    proposal.hidden = !pending
-    result.hidden = pending
-    controls.hidden = !pending
-    resetWrap.hidden = pending
-    if (pending) {
-      status.textContent = '待审阅 · L7'
-    } else if (state === 'accepted') {
-      status.textContent = '已采纳 · 可撤销'
-      result.textContent = variants[variantIdx]
-    } else {
-      status.textContent = '已退回 · 保留原句'
-      result.textContent = '等一场日落，再看清晨的第一缕光落在雪山上。'
-    }
-  }
-
-  streamBtn.addEventListener('click', () => {
-    globalThis.clearInterval(streamTimer)
-    variantIdx = (variantIdx + 1) % variants.length
-    const full = variants[variantIdx]
-    if (reducedMotion()) {
-      suggestion.textContent = full
-      status.textContent = 'Codex · 新建议就绪'
-      return
-    }
-    let cursor = 0
-    suggestion.textContent = ''
-    suggestion.parentElement.classList.add('streaming')
-    status.textContent = 'Codex 流式生成中…'
-    streamTimer = globalThis.setInterval(() => {
-      cursor += 2
-      suggestion.textContent = full.slice(0, cursor)
-      if (cursor >= full.length) {
-        globalThis.clearInterval(streamTimer)
-        suggestion.textContent = full
-        suggestion.parentElement.classList.remove('streaming')
-        status.textContent = 'Codex · 新建议就绪'
-      }
-    }, 28)
-  })
-
-  $('#diff-accept').addEventListener('click', () => setDiffState('accepted'))
-  $('#diff-reject').addEventListener('click', () => setDiffState('rejected'))
-  $('#diff-reset').addEventListener('click', () => setDiffState('pending'))
 }
 
-/* Tile C: Interactive Dual-Version Simulator */
-const versionSim = $('#version-sim')
-if (versionSim) {
-  let draftNum = 3
-  let shelfNum = 2
-  const draftVer = $('#draft-ver')
-  const shelfVer = $('#shelf-ver')
-  const shelfDesc = $('#shelf-desc')
-  const draftCard = $('#flow-draft-card')
-  const shelfCard = $('#flow-shelf-card')
-  const bridge = $('#flow-bridge')
-  const publishBtn = $('#sim-publish')
-
-  function renderVersions() {
-    const behind = draftNum - shelfNum
-    draftVer.textContent = `第 ${draftNum} 稿 · 编辑中`
-    if (behind > 0) {
-      shelfVer.textContent = `第 ${shelfNum} 稿 · 稳定试读`
-      shelfVer.classList.remove('synced')
-      shelfDesc.textContent = `当前落后原稿 ${behind} 稿，两端仍稳定阅读第 ${shelfNum} 稿。准备好后再点上方推送。`
-      publishBtn.classList.remove('idle')
-      publishBtn.textContent = `更新到书架（推送第 ${draftNum} 稿）↓`
-    } else {
-      shelfVer.textContent = `第 ${shelfNum} 稿 · 已同步`
-      shelfVer.classList.add('synced')
-      shelfDesc.textContent = `Mac 与 iPhone 书架已同步至第 ${shelfNum} 稿。继续按 ⌘ S 改稿不会打断阅读。`
-      publishBtn.classList.add('idle')
-      publishBtn.textContent = '书架已是最新稿 ✓'
-    }
-  }
-
-  $('#sim-save').addEventListener('click', () => {
-    draftNum += 1
-    renderVersions()
-    draftCard.classList.add('bump')
-    globalThis.setTimeout(() => draftCard.classList.remove('bump'), 360)
-    notify(`已保存 Mac 本地原稿（第 ${draftNum} 稿），书架保持第 ${shelfNum} 稿`)
-  })
-
-  publishBtn.addEventListener('click', () => {
-    if (draftNum === shelfNum) {
-      notify('书架已经是最新稿，试试先点 ⌘ S 保存新草稿')
-      return
-    }
-    bridge.classList.remove('sending')
-    void bridge.offsetWidth
-    bridge.classList.add('sending')
-    globalThis.setTimeout(() => {
-      shelfNum = draftNum
-      renderVersions()
-      shelfCard.classList.add('bump')
-      globalThis.setTimeout(() => shelfCard.classList.remove('bump'), 420)
-      notify(`已将第 ${shelfNum} 稿推送至双端书架`)
-    }, 240)
-  })
-  renderVersions()
-}
-
-/* Interactive iPhone Focus Indicator */
+/* Interactive iPhone 3-Screen Focus */
 const phonesWrap = $('#phones-wrap')
 const phoneSteps = all('.phone-step')
 function focusPhone(index) {
@@ -380,7 +294,12 @@ phoneSteps.forEach((btn, i) => {
   btn.addEventListener('mouseenter', () => focusPhone(i))
 })
 
-/* Copy Command Buttons */
+/* Single Open-Source Terminal Command Switcher */
+const termTabs = all('.term-tab')
+const termCode = $('#term-code')
+const termCopy = $('#term-copy')
+let currentCommand = termTabs[0]?.dataset.cmd || ''
+
 async function copyText(text) {
   try {
     await globalThis.navigator.clipboard.writeText(text)
@@ -393,17 +312,24 @@ async function copyText(text) {
     area.remove()
   }
 }
-for (const button of all('[data-copy]')) {
-  button.addEventListener('click', async () => {
-    await copyText(button.dataset.copy)
-    const label = button.textContent
-    button.textContent = '已复制'
-    notify('已复制命令到剪贴板')
-    globalThis.setTimeout(() => {
-      button.textContent = label
-    }, 1400)
+
+termTabs.forEach((tab) => {
+  tab.addEventListener('click', () => {
+    termTabs.forEach((t) => t.setAttribute('aria-selected', String(t === tab)))
+    currentCommand = tab.dataset.cmd
+    termCode.textContent = currentCommand
   })
-}
+})
+
+termCopy?.addEventListener('click', async () => {
+  await copyText(currentCommand)
+  const label = termCopy.textContent
+  termCopy.textContent = '已复制'
+  notify('已复制命令到剪贴板')
+  globalThis.setTimeout(() => {
+    termCopy.textContent = label
+  }, 1400)
+})
 
 /* Command Palette & Search (⌘K) */
 const finder = $('#finder')
@@ -412,20 +338,18 @@ const results = $('#results')
 let activeHit = 0
 
 const paletteItems = [
-  { text: '切换浅色 / 深色主题', action: 'theme', tags: 'theme dark light 主题 黑白 夜间 日间 切换', kind: '命令' },
-  { text: '复制源码克隆命令 (git clone)', action: 'copy-clone', tags: 'git clone npm 源码 构建 命令 复制', kind: '命令' },
+  { text: '切换浅色 / 深色主题', action: 'theme', tags: 'theme dark light 主题 黑白 夜间 日间', kind: '命令' },
+  { text: '复制源码克隆命令 (git clone)', action: 'copy-clone', tags: 'git clone npm 源码 构建 命令', kind: '命令' },
   { text: '下载 Mac 版与安装说明', url: '#install', tags: 'macOS Apple 芯片 安装包 校验 签名', kind: '文档' },
-  { text: '从源码构建与 SHA-256 校验', url: '#quickstart', tags: 'git clone npm rust tauri 编译 校验 开发版', kind: '开源' },
+  { text: '开源路线图与源码构建', url: '#opensource', tags: 'git clone npm rust tauri 编译 校验 开发版', kind: '开源' },
   { text: '在线体验纸屿', url: 'demo/', tags: '试用 演示 网页 Markdown', kind: '演示' },
-  { text: 'Markdown 写作', url: '#features', tags: '排版 编辑 源码 拼音 斜杠 主题', feature: 'write', kind: '亮点' },
-  { text: 'AI 协作', url: '#features', tags: 'Codex Claude Code Agent 改稿 润色 stdio', feature: 'agent', kind: '亮点' },
-  { text: '沉浸阅读（开发版）', url: '#features', tags: '划线 想法 阅读笔记 PDF TXT', feature: 'read', kind: '亮点' },
-  { text: '互动实验室：主题、/ 命令与版本模拟', url: '#workflow', tags: '原稿 书架 审阅 采纳 紫藤 墨色 上下文 JSON', kind: '互动' },
+  { text: 'AI 协作与选区润色', url: '#highlights', slide: 1, tags: 'Codex Claude Code Agent 改稿 润色 stdio', kind: '亮点' },
+  { text: 'Markdown 写作与排版', url: '#highlights', slide: 2, tags: '排版 编辑 源码 拼音 斜杠', kind: '亮点' },
+  { text: '沉浸阅读（开发版）', url: '#highlights', slide: 3, tags: '划线 想法 阅读笔记 PDF TXT', kind: '亮点' },
+  { text: '四套纸面与 / 命令试玩', url: '#studio', tags: '紫藤 墨色 书页 极简 上下文 JSON 试玩', kind: '互动' },
   { text: 'iPhone 与跨设备读写计划', url: '#iphone', tags: 'EPUB 书架 读书 同步 手机 离线 Cloudflare', kind: '规划' },
-  { text: '公开开源路线图', url: '#milestones', tags: '进度 规划 发布 开发版 隐私', kind: '开源' },
   { text: '文件保存与隐私', url: '#files', tags: 'Markdown 本地 文件夹 账号', kind: '问答' },
   { text: '接入本机 Agent', url: '#agent', tags: 'AI 账户 权限 Codex Claude', kind: '问答' },
-  { text: '在线体验与数据', url: '#demo', tags: '浏览器 安全 上传 保存', kind: '问答' },
   { text: '使用指南', url: $('#guide-link').href, tags: '教程 文档 帮助', kind: '外链' },
   { text: '版本记录', url: $('#releases-link').href, tags: '版本 更新 日志', kind: '外链' },
   { text: 'GitHub 仓库', url: $('#repo-link').href, tags: '代码 源码 开源', kind: '外链' },
@@ -445,7 +369,7 @@ function search() {
     ? paletteItems.filter((item) =>
         words.every((word) => (item.text + ' ' + item.tags).toLowerCase().includes(word)),
       )
-    : paletteItems.slice(0, 8)
+    : paletteItems.slice(0, 7)
   $('#count').textContent = words[0]
     ? matches.length
       ? matches.length + ' 条结果'
@@ -459,7 +383,7 @@ function search() {
         el.dataset.action = item.action
       } else {
         el.href = item.url
-        if (item.feature) el.dataset.feature = item.feature
+        if (item.slide !== undefined) el.dataset.slide = String(item.slide)
       }
       el.innerHTML = `<span class="hit-main">${item.text}</span><span class="hit-kind mono">${item.kind}</span>`
       return el
@@ -502,7 +426,6 @@ results.addEventListener('click', async (event) => {
   }
 })
 
-/* Global ⌘K / Ctrl+K shortcut */
 doc.addEventListener('keydown', (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
@@ -515,7 +438,7 @@ doc.addEventListener('click', (event) => {
   const link = event.target.closest('a')
   if (!link) return
   if (finder.open) finder.close()
-  if (link.dataset.feature) chooseTab(doc.getElementById('tab-' + link.dataset.feature))
+  if (link.dataset.slide !== undefined) goSlide(Number(link.dataset.slide))
   const target = doc.getElementById(link.hash.slice(1))
   if (target?.tagName === 'DETAILS') target.open = true
 })
@@ -566,7 +489,7 @@ pan.addEventListener('click', (event) => {
   if (event.target === pan) viewer.close()
 })
 
-/* Active Sub-Nav Location Spy + Reading Progress Bar */
+/* Active Nav Spy + Reading Progress */
 const links = all('.section-links a')
 const targets = links.map((link) => doc.querySelector(link.hash))
 const progressBar = $('#scroll-progress')
@@ -590,7 +513,7 @@ globalThis.addEventListener('scroll', updateScrollState, { passive: true })
 globalThis.addEventListener('resize', updateScrollState)
 updateScrollState()
 
-/* Subtle Scroll Reveal */
+/* Scroll Reveal */
 if ('IntersectionObserver' in globalThis && !reducedMotion()) {
   doc.documentElement.classList.add('js')
   const reveals = all('.reveal')

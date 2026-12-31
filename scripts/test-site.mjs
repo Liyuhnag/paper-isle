@@ -1,16 +1,22 @@
+// Exercise the independently built site across breakpoints, interactions and the bundled demo.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
 
-// Test the built tree under the same subpath as the GitHub Pages project.
+const target = process.argv[2]
+const live = target === '--live'
+const directory = live ? '' : target || 'dist/site'
 const base = 'https://liyuhnag.github.io/paper-isle/'
-const directory = process.argv[2] || 'dist/site'
-const live = directory === '--live'
-const browser = await chromium.launch()
-const context = await browser.newContext({ reducedMotion: 'reduce', acceptDownloads: true })
 const errors = []
-context.on('page', (page) => page.on('pageerror', (error) => errors.push(error.message)))
+const browser = await chromium.launch()
+const context = await browser.newContext({ acceptDownloads: true })
+context.on('page', (tab) => {
+  tab.on('pageerror', (error) => errors.push(error.message))
+  tab.on('console', (entry) => {
+    if (entry.type() === 'error') errors.push(entry.text())
+  })
+})
 context.on('response', (res) => {
   if (res.status() >= 400) errors.push(res.url() + ' ' + res.status())
 })
@@ -59,14 +65,16 @@ try {
   assert.equal(downloads.length, 5)
   assert.equal(new Set(downloads).size, 1)
   assert.ok(downloads[0].endsWith('/v0.2.0/Paper-Isle-v0.2.0-macOS-arm64.zip'))
-  // Verify light / dark theme toggle and persistence
+
+  // Light / Dark dual theme + reload persistence
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light')
   await click('#theme-toggle')
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark')
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark')
   await page.reload()
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark')
   await click('#theme-toggle')
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light')
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'light')
+
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 850 })
     await click('.brand')
@@ -76,57 +84,36 @@ try {
     await zoomImage.click()
     assert.ok(await page.locator('.zoomed').count())
     await key('Escape')
+
+    // Carousel navigation & zoom
     if (width < 834) await click('#open-menu')
-    await click('#menu-links a[href="#features"]')
-    await click('#tab-write')
-    assert.ok(await page.locator('#panel-write img').isVisible())
-    await page.locator('#tab-write').focus()
-    await key('ArrowRight')
-    assert.equal(await page.locator('#tab-read').getAttribute('aria-selected'), 'true')
-    await imageReady('#panel-read img')
-    await click('#panel-read button')
+    await click('#menu-links a[href="#highlights"]')
+    await click('#gallery-dots .dot:nth-child(2)')
+    await imageReady('#slide-agent img')
+    await click('#slide-menu .gal-shot')
     await zoomImage.evaluate((img) => img.decode())
     await click('#viewer .close')
-    await click('#tab-agent')
-    await imageReady('#panel-agent img')
-    // Tile A: test built-in theme switch, slash commands, and real screenshot zoom
-    await click('[data-paper="book"]')
-    assert.equal(await page.locator('#slash-playground').getAttribute('data-paper-theme'), 'book')
-    await click('[data-cmd="table"]')
-    assert.ok(await page.locator('#slash-slot table').isVisible())
-    await click('#play-tab-shot')
-    await click('.tile-shot')
-    await zoomImage.evaluate((img) => img.decode())
-    await click('#viewer .close')
-    await click('#play-tab-live')
-    // Tile B: diff accept, reject, streaming variant, and context JSON tab
-    await click('#diff-stream')
-    await click('#diff-accept')
-    assert.equal(await page.locator('#diff-demo').getAttribute('data-state'), 'accepted')
-    assert.equal(await page.locator('#diff-proposal').isVisible(), false)
-    assert.equal(await page.locator('#diff-result').isVisible(), true)
-    await click('#diff-reset')
-    assert.equal(await page.locator('#diff-demo').getAttribute('data-state'), 'pending')
-    assert.equal(await page.locator('#diff-proposal').isVisible(), true)
-    await click('#diff-reject')
-    assert.equal(await page.locator('#diff-demo').getAttribute('data-state'), 'rejected')
-    assert.equal(await page.locator('#diff-proposal').isVisible(), false)
-    await click('#diff-reset')
-    await click('#wb-tab-ctx')
-    assert.equal(await page.locator('#wb-panel-ctx').isVisible(), true)
-    assert.equal(await page.locator('#wb-panel-diff').isVisible(), false)
-    await click('#wb-tab-diff')
-    assert.equal(await page.locator('#wb-panel-diff').isVisible(), true)
-    // Tile C: interactive draft -> shelf version simulator
-    const beforeDraft = await page.locator('#draft-ver').innerText()
-    const nextNum = Number(beforeDraft.match(/\d+/)[0]) + 1
-    await click('#sim-save')
-    assert.match(await page.locator('#draft-ver').innerText(), new RegExp(`第 ${nextNum} 稿`))
-    await click('#sim-publish')
-    await page.waitForFunction(
-      (n) => document.querySelector('#shelf-ver')?.textContent.includes(`第 ${n} 稿`),
-      nextNum,
-    )
+
+    // Apple Finish-Picker Paper Studio: swatch, inline polish, slash cmd, context JSON
+    await click('.finish-dot[data-paper="book"]')
+    assert.equal(await page.locator('#paper-stage').getAttribute('data-paper-theme'), 'book')
+    await click('#btn-polish')
+    assert.equal(await page.locator('#inline-review').isVisible(), true)
+    await click('#review-accept')
+    assert.equal(await page.locator('#inline-review').isVisible(), false)
+    await click('.slash-pill[data-cmd="table"]')
+    assert.ok(await page.locator('#paper-slot table').isVisible())
+    await click('#btn-ctx')
+    assert.equal(await page.locator('#studio-ctx').isVisible(), true)
+    await click('#btn-ctx')
+    assert.equal(await page.locator('#studio-doc').isVisible(), true)
+
+    // Open-Source terminal switcher
+    await click('#term-verify')
+    assert.match(await page.locator('#term-code').innerText(), /shasum -a 256/)
+    await click('#term-build')
+
+    // Roadmap modal, iPhone zoom, vista image
     await click('[data-open="roadmap"]')
     assert.ok(await page.locator('#roadmap').isVisible())
     await key('Escape')
@@ -135,11 +122,12 @@ try {
     await click('#viewer .close')
     await page.locator('.vista-bg').scrollIntoViewIfNeeded()
     await imageReady('.vista-bg')
+
+    // Search & FAQ
     await click('[data-open="finder"]')
     await page.fill('#query', '阅读笔记')
     await key('Enter')
-    await page.waitForURL('**/#features')
-    assert.ok(await page.locator('#panel-read img').isVisible())
+    await page.waitForURL('**/#highlights')
     await click('[data-open="finder"]')
     await page.fill('#query', '安装包')
     await click('#results a')
@@ -150,6 +138,7 @@ try {
     assert.ok(await page.locator('#files p').isVisible())
     await click('#files summary')
   }
+
   await page.setViewportSize({ width: 1280, height: 840 })
   await click('.brand')
   const popup = context.waitForEvent('page')
@@ -170,7 +159,7 @@ try {
   console.log(
     'PASS',
     live ? base : directory,
-    '18 widths, navigation, gallery, zoom, plan, search, FAQ, demo editing and Markdown export',
+    '18 widths, dual-theme, carousel, finish-picker studio, OSS terminal, zoom, search, FAQ, demo editing and Markdown export',
   )
 } finally {
   if (errors.length) console.error(errors)
