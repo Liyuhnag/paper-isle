@@ -89,9 +89,18 @@ try {
     await click('#viewer .close')
     await click('#tab-agent')
     await imageReady('#panel-agent img')
+    // Tile A: test built-in theme switch, slash commands, and real screenshot zoom
+    await click('[data-paper="book"]')
+    assert.equal(await page.locator('#slash-playground').getAttribute('data-paper-theme'), 'book')
+    await click('[data-cmd="table"]')
+    assert.ok(await page.locator('#slash-slot table').isVisible())
+    await click('#play-tab-shot')
     await click('.tile-shot')
     await zoomImage.evaluate((img) => img.decode())
     await click('#viewer .close')
+    await click('#play-tab-live')
+    // Tile B: diff accept, reject, streaming variant, and context JSON tab
+    await click('#diff-stream')
     await click('#diff-accept')
     assert.equal(await page.locator('#diff-demo').getAttribute('data-state'), 'accepted')
     assert.equal(await page.locator('#diff-proposal').isVisible(), false)
@@ -108,6 +117,16 @@ try {
     assert.equal(await page.locator('#wb-panel-diff').isVisible(), false)
     await click('#wb-tab-diff')
     assert.equal(await page.locator('#wb-panel-diff').isVisible(), true)
+    // Tile C: interactive draft -> shelf version simulator
+    const beforeDraft = await page.locator('#draft-ver').innerText()
+    const nextNum = Number(beforeDraft.match(/\d+/)[0]) + 1
+    await click('#sim-save')
+    assert.match(await page.locator('#draft-ver').innerText(), new RegExp(`第 ${nextNum} 稿`))
+    await click('#sim-publish')
+    await page.waitForFunction(
+      (n) => document.querySelector('#shelf-ver')?.textContent.includes(`第 ${n} 稿`),
+      nextNum,
+    )
     await click('[data-open="roadmap"]')
     assert.ok(await page.locator('#roadmap').isVisible())
     await key('Escape')
