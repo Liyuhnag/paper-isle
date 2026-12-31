@@ -2,10 +2,7 @@
 node_modules/
 /dist/
 /release/
-/index.html
-/index.html.*.tmp
-/src-tauri/target/
-/src-tauri/gen/
+/src-nsh/target/
 
 # Local configuration and signing material
 .env

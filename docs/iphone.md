@@ -11,7 +11,7 @@
 
 ## 从 Mac 分享到手机
 
-使用这个分支的桌面版。按[本地开发步骤](development.md#本地开发)安装依赖，首次安装隧道工具后启动纸屿。
+使用 NSH 原生桌面版。按[本地开发步骤](development.md#本地开发)安装依赖，首次安装隧道工具后启动纸屿。
 
 ```sh
 brew install cloudflared
@@ -41,17 +41,17 @@ export PAPER_ISLE_SIMULATOR='替换为 iPhone 模拟器的 UDID'
 xcodebuild -project ios/PaperIsle.xcodeproj -scheme PaperIsle \
   -destination "platform=iOS Simulator,id=$PAPER_ISLE_SIMULATOR" \
   -derivedDataPath ios/build -parallel-testing-enabled NO test
-node scripts/build.mjs --desktop && node scripts/phone.mjs
-cargo test --locked --release --manifest-path src-tauri/Cargo.toml --lib phone::
+npm run desktop:smoke
+cargo test --locked --release --manifest-path src-nsh/Cargo.toml phone::
 ```
 
 以下测试按需启动真实临时隧道，只使用测试文本。第二条复用上方生成的模拟器测试包，自动确认测试设备，在手机上打开文稿、重启并清除测试配对。普通测试不会开启公网隧道。
 
 ```sh
-cargo test --locked --release --manifest-path src-tauri/Cargo.toml --lib quick_tunnel_round_trip -- --ignored
-cargo test --locked --release --manifest-path src-tauri/Cargo.toml --lib iphone_simulator_round_trip -- --ignored
+cargo test --locked --release --manifest-path src-nsh/Cargo.toml quick_tunnel_round_trip -- --ignored
+cargo test --locked --release --manifest-path src-nsh/Cargo.toml iphone_simulator_round_trip -- --ignored
 ```
 
 如果增删 Swift 文件或目标，请同步维护 [project.yml](../ios/project.yml)，在 ios 目录用 XcodeGen 生成工程并检查差异。不要提交个人 Team 或签名材料。
 
-iPhone 图标从纸屿的 [SVG 标志](../src-tauri/icons/paper-isle.svg) 导出。更换标志后，在仓库根目录运行 `node scripts/iphone-icon.mjs` 并提交生成的 PNG。导出脚本使用 Playwright 的 Chromium，去掉 Mac 图标的边距和阴影。iOS 使用铺满方形的不透明底色，圆角由系统绘制。
+iPhone 图标从纸屿的 [SVG 标志](../src-nsh/icons/paper-isle.svg) 导出。更换标志后，在仓库根目录运行 `node scripts/iphone-icon.ts` 并提交生成的 PNG。导出脚本使用 sharp 渲染 SVG，去掉 Mac 图标的边距和阴影。iOS 使用铺满方形的不透明底色，圆角由系统绘制。
