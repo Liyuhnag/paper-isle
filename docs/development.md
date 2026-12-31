@@ -1,6 +1,6 @@
 # 纸屿开发与发布
 
-[返回首页](../README.md) · [使用指南](guide.md) · [CI and Release](https://github.com/Liyuhnag/paper-isle/actions/workflows/release.yml)
+[返回首页](../README.md) · [使用指南](guide.md) · [CI](https://github.com/Liyuhnag/paper-isle/actions/workflows/ci.yml) · [CD](https://github.com/Liyuhnag/paper-isle/actions/workflows/release.yml)
 
 ## 本地开发
 
@@ -71,7 +71,20 @@ cargo test --release --manifest-path src-tauri/Cargo.toml --lib local_cli_write_
 
 ## 发布 macOS 版本
 
-日常开发使用功能分支，向 `main` 提交 PR。PR 会运行编辑器回归测试、Rust 测试、WebKit 桌面测试和 macOS 打包验证。合并后，流水线会重新验证实际进入主分支的提交，通过后自动发布到 [GitHub Releases](https://github.com/Liyuhnag/paper-isle/releases)。
+**[CI](../.github/workflows/ci.yml)** 在向 `main` 提交或更新 PR 时运行。同一个 PR 更新后会取消旧提交的检查。两个任务并行执行。
+
+- `Editor and storage tests` 运行编辑器、存储和发布脚本测试。
+- `macOS · Apple Silicon` 检查 Rust 格式、编译桌面前端，分别运行 Rust 单元测试和 WebKit 原生窗口测试。Rust 的 `ci` 配置继承 `release` 的运行行为，关闭编译优化，单独缓存 `target/ci`。PR 不生成应用包或安装 ZIP。
+
+要在本机复现 CI 使用的 Rust 测试配置，先运行 `npm ci`，然后执行以下命令。
+
+```sh
+node scripts/build.mjs --desktop
+cargo test --locked --profile ci --manifest-path src-tauri/Cargo.toml --lib
+cargo run --locked --profile ci --manifest-path src-tauri/Cargo.toml --example smoke
+```
+
+**[CD](../.github/workflows/release.yml)** 在提交进入 `main` 或从 `main` 手动发版时运行。它调用同一提交中的 CI 工作流，全部检查通过后才计算版本。有新版本时，独立的 macOS 任务使用 `release` 配置打包、验证并上传产物，随后发布到 [GitHub Releases](https://github.com/Liyuhnag/paper-isle/releases)。多次发布按顺序排队。
 
 | 触发方式 | 版本变化示例 |
 | --- | --- |
@@ -79,9 +92,9 @@ cargo test --release --manifest-path src-tauri/Cargo.toml --lib local_cli_write_
 | 手动选择 `minor` | `v0.1.1 → v0.2.0` |
 | 手动选择 `major` | `v0.2.0 → v1.0.0` |
 
-要让合并后的检查照常运行、仅手动发布次版本或大版本，可在合并提交标题末尾添加 `[manual release]`，本次合并就不会自动发布修订版。将审核后的发布说明保存为 `docs/releases/vX.Y.Z.md`，首行使用 `# 纸屿 vX.Y.Z · 版本主题`，空一行后写正文。发布时会使用这份标题和正文。没有对应文件时沿用自动生成的说明。
+要让合并后的检查照常运行、仅手动发布次版本或大版本，可在合并提交标题末尾添加 `[manual release]`，本次合并将跳过打包和发布。将审核后的发布说明保存为 `docs/releases/vX.Y.Z.md`，首行使用 `# 纸屿 vX.Y.Z · 版本主题`，空一行后写正文。发布时会使用这份标题和正文。没有对应文件时沿用自动生成的说明。
 
-手动发布时打开 [CI and Release](https://github.com/Liyuhnag/paper-isle/actions/workflows/release.yml)，点 **Run workflow**，选择 `main` 和升级类型。每次手动运行都会基于当前主分支单独发布一个版本。需要重试失败的任务时，使用原任务的 **Re-run failed jobs**。
+手动发布时打开 [CD](https://github.com/Liyuhnag/paper-isle/actions/workflows/release.yml)，点 **Run workflow**，选择 `main` 和升级类型。每次手动运行都会基于当前主分支单独发布一个版本。需要重试失败的任务时，使用原任务的 **Re-run failed jobs**。
 
 正式版本以 `vX.Y.Z` 标签为准。首次发布以项目版本 `0.1.0` 为起点。流水线在构建目录同步 npm、Cargo 和 Tauri 版本，主分支的开发版本保持不变。测试和打包全部通过后，流水线给对应提交打标签、上传 Apple Silicon ZIP 和 SHA-256 校验文件，再公开 Release。
 
@@ -89,7 +102,7 @@ cargo test --release --manifest-path src-tauri/Cargo.toml --lib local_cli_write_
 
 默认使用 Apple Silicon 构建机。如果 GitHub 提示无法分配 ARM64 构建机且任务没有执行任何步骤，可将仓库 Actions 变量 `PAPER_ISLE_MACOS_INTEL` 设为 `true`，让后续任务改用 `macos-26-intel`。删除该变量即可恢复默认。已经发布的版本不受影响。
 
-备用模式在 Intel Mac 上运行 Rust 和 WebKit 测试，再为 `aarch64-apple-darwin` 交叉编译。两种模式都会解压 ZIP，校验应用签名和 ARM64 架构，发布时还会核对版本号。Intel 构建机无法运行 ARM64 应用，使用备用模式时可在 Apple Silicon Mac 上运行 `npm run desktop:test` 和 `npm run desktop:smoke` 补充验证。
+备用模式在 Intel Mac 上运行 Rust 和 WebKit 测试，发布时为 `aarch64-apple-darwin` 交叉编译。两种模式的发布任务都会解压 ZIP，校验应用签名、ARM64 架构和版本号。Intel 构建机无法运行 ARM64 应用，使用备用模式时可在 Apple Silicon Mac 上运行 `npm run desktop:test` 和 `npm run desktop:smoke` 补充验证。
 
 ## 校验安装包
 

@@ -1,9 +1,7 @@
-name: CI and Release
-run-name: ${{ github.event_name == 'pull_request' && 'PR checks' || format('Release · {0}', inputs.bump || 'patch') }} · ${{ github.ref_name }}
+name: CD
+run-name: Release · ${{ inputs.bump || 'patch' }} · ${{ github.ref_name }}
 
 on:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -17,42 +15,21 @@ on:
 permissions:
   contents: read
 
-# Keep every main build in order, including manual releases. PRs have their own queues.
+# Serialize releases so version planning sees the previous tag.
 concurrency:
   group: paper-isle-${{ github.ref }}
   queue: max
 
 jobs:
-  editor:
-    name: Editor and storage tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            desktop/package-lock.json
-      - run: node --test scripts/release.test.mjs
-      - run: bash scripts/publish-release.test.sh
-      - run: npm ci
-      - run: npm --prefix desktop ci
-      - run: npm --prefix desktop test
-      - run: npx playwright install --with-deps chromium
-      - run: npm test
+  checks:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    uses: ./.github/workflows/ci.yml
 
-  desktop:
-    name: macOS · Apple Silicon
-    # Restrict the fallback to a hosted Mac. The release target stays arm64.
-    runs-on: ${{ vars.PAPER_ISLE_MACOS_INTEL == 'true' && 'macos-26-intel' || 'macos-26' }}
-    timeout-minutes: 40
-    env:
-      MACOSX_DEPLOYMENT_TARGET: '13.0'
+  plan:
+    name: Plan macOS release
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       tag: ${{ steps.version.outputs.tag }}
     steps:
@@ -60,20 +37,35 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - &setup-node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
       - name: Resolve the next version
         id: version
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           BUMP: ${{ inputs.bump || 'patch' }}
         run: node scripts/release.mjs plan "$BUMP" "$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+
+  package:
+    name: Package macOS release
+    needs: plan
+    if: needs.plan.outputs.tag != ''
+    # Restrict the fallback to a hosted Mac. The release target stays arm64.
+    runs-on: ${{ vars.PAPER_ISLE_MACOS_INTEL == 'true' && 'macos-26-intel' || 'macos-26' }}
+    timeout-minutes: 40
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - *setup-node
       - name: Install Rust stable
         id: rust
         run: |
-          rustup toolchain install stable --profile minimal --component rustfmt --target aarch64-apple-darwin
+          rustup toolchain install stable --profile minimal --target aarch64-apple-darwin
           rustup default stable
           echo "version=$(rustc -V | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -84,21 +76,13 @@ jobs:
             src-tauri/target/release
             src-tauri/target/aarch64-apple-darwin/release
           key: macos-26-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: |
+            macos-26-${{ runner.arch }}-${{ steps.rust.outputs.version }}-
       - name: Stamp build manifests
-        if: steps.version.outputs.tag != ''
         env:
-          TAG: ${{ steps.version.outputs.tag }}
+          TAG: ${{ needs.plan.outputs.tag }}
         run: node scripts/release.mjs stamp "$TAG"
       - run: npm ci
-      - name: Test Rust and the native editor
-        run: |
-          cargo fmt --manifest-path src-tauri/Cargo.toml --check
-          node scripts/build.mjs --desktop
-          cargo test --locked --release --manifest-path src-tauri/Cargo.toml --lib
-          cargo run --locked --release --manifest-path src-tauri/Cargo.toml --example smoke 2>&1 | tee "$RUNNER_TEMP/smoke.log"
-          grep -q 'WebKit smoke test: .*SMOKE_OK' "$RUNNER_TEMP/smoke.log"
-        shell: bash
-        timeout-minutes: 25
       - name: Package for Apple Silicon
         shell: bash
         run: |
@@ -110,7 +94,7 @@ jobs:
           fi
       - name: Check app signature, architecture and version
         env:
-          TAG: ${{ steps.version.outputs.tag }}
+          TAG: ${{ needs.plan.outputs.tag }}
         run: |
           unzip -tq release/纸屿-macOS-arm64.zip
           extract=$(mktemp -d "$RUNNER_TEMP/paper-isle.XXXXXX")
@@ -118,18 +102,15 @@ jobs:
           app="$extract/纸屿.app"
           codesign --verify --deep --strict "$app"
           lipo "$app/Contents/MacOS/paper-isle" -verify_arch arm64
-          if [[ -n "$TAG" ]]; then
-            test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "${TAG#v}"
-            mkdir -p artifacts
-            zip="Paper-Isle-${TAG}-macOS-arm64.zip"
-            cp release/纸屿-macOS-arm64.zip "artifacts/$zip"
-            cd artifacts
-            shasum -a 256 "$zip" > "$zip.sha256"
-          fi
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "${TAG#v}"
+          mkdir -p artifacts
+          zip="Paper-Isle-${TAG}-macOS-arm64.zip"
+          cp release/纸屿-macOS-arm64.zip "artifacts/$zip"
+          cd artifacts
+          shasum -a 256 "$zip" > "$zip.sha256"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.version.outputs.tag != ''
         with:
-          name: macos-${{ steps.version.outputs.tag }}
+          name: macos-${{ needs.plan.outputs.tag }}
           path: artifacts/
           if-no-files-found: error
           compression-level: 0
@@ -139,8 +120,8 @@ jobs:
   publish:
     name: Publish GitHub Release
     runs-on: ubuntu-24.04
-    needs: [editor, desktop]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.desktop.outputs.tag != ''
+    needs: [plan, package]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.plan.outputs.tag != ''
     timeout-minutes: 10
     permissions:
       contents: write
@@ -150,11 +131,11 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: macos-${{ needs.desktop.outputs.tag }}
+          name: macos-${{ needs.plan.outputs.tag }}
           path: artifacts
       - name: Publish only the verified build
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.desktop.outputs.tag }}
+          TAG: ${{ needs.plan.outputs.tag }}
           BUMP: ${{ inputs.bump || 'patch' }}
         run: bash scripts/publish-release.sh
