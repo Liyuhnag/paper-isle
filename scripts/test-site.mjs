@@ -42,10 +42,9 @@ try {
     await page.setViewportSize({ width, height: 844 })
     const sizes = await page.evaluate(() => [
       document.documentElement.scrollWidth,
-      document.querySelector('.global').offsetHeight,
-      document.querySelector('.local').offsetHeight,
+      document.querySelector('.topbar').offsetHeight,
     ])
-    assert.deepEqual(sizes, [width, 44, 52], String(width))
+    assert.deepEqual(sizes, [width, 52], String(width))
     assert.equal(await page.locator('#open-menu').isVisible(), width <= 833)
   }
   assert.deepEqual(
@@ -57,12 +56,12 @@ try {
     [],
   )
   const downloads = await page.locator('a[href$=".zip"]').evaluateAll((tags) => tags.map((a) => a.href))
-  assert.equal(downloads.length, 3)
+  assert.equal(downloads.length, 4)
   assert.equal(new Set(downloads).size, 1)
   assert.ok(downloads[0].endsWith('/v0.2.0/Paper-Isle-v0.2.0-macOS-arm64.zip'))
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 850 })
-    await click('.title')
+    await click('.brand')
     await click('.mac')
     const zoomImage = page.locator('#viewer img')
     await zoomImage.evaluate((img) => img.decode())
@@ -70,7 +69,8 @@ try {
     assert.ok(await page.locator('.zoomed').count())
     await key('Escape')
     if (width < 834) await click('#open-menu')
-    await click('#menu-links [data-feature="write"]')
+    await click('#menu-links a[href="#features"]')
+    await click('#tab-write')
     assert.ok(await page.locator('#panel-write img').isVisible())
     await page.locator('#tab-write').focus()
     await key('ArrowRight')
@@ -81,12 +81,28 @@ try {
     await click('#viewer .close')
     await click('#tab-agent')
     await imageReady('#panel-agent img')
+    await click('.tile-shot')
+    await zoomImage.evaluate((img) => img.decode())
+    await click('#viewer .close')
+    await click('#diff-accept')
+    assert.equal(await page.locator('#diff-demo').getAttribute('data-state'), 'accepted')
+    assert.equal(await page.locator('#diff-proposal').isVisible(), false)
+    assert.equal(await page.locator('#diff-result').isVisible(), true)
+    await click('#diff-reset')
+    assert.equal(await page.locator('#diff-demo').getAttribute('data-state'), 'pending')
+    assert.equal(await page.locator('#diff-proposal').isVisible(), true)
+    await click('#diff-reject')
+    assert.equal(await page.locator('#diff-demo').getAttribute('data-state'), 'rejected')
+    assert.equal(await page.locator('#diff-proposal').isVisible(), false)
+    await click('#diff-reset')
     await click('[data-open="roadmap"]')
     assert.ok(await page.locator('#roadmap').isVisible())
     await key('Escape')
     await click('.phones')
     await zoomImage.evaluate((img) => img.decode())
     await click('#viewer .close')
+    await page.locator('.vista-bg').scrollIntoViewIfNeeded()
+    await imageReady('.vista-bg')
     await click('[data-open="finder"]')
     await page.fill('#query', '阅读笔记')
     await key('Enter')
@@ -103,7 +119,7 @@ try {
     await click('#files summary')
   }
   await page.setViewportSize({ width: 1280, height: 840 })
-  await click('.title')
+  await click('.brand')
   const popup = context.waitForEvent('page')
   await click('.hero .outline')
   const editor = await popup

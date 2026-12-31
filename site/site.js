@@ -46,6 +46,39 @@ tabs.forEach((button, i) => {
   })
 })
 
+/* Interactive Diff-Review Miniature */
+const diffDemo = $('#diff-demo')
+if (diffDemo) {
+  const status = $('#diff-status')
+  const proposal = $('#diff-proposal')
+  const result = $('#diff-result')
+  const controls = $('#diff-controls')
+  const resetWrap = $('#diff-reset-wrap')
+
+  const setDiffState = (state) => {
+    diffDemo.dataset.state = state
+    const pending = state === 'pending'
+    proposal.hidden = !pending
+    result.hidden = pending
+    controls.hidden = !pending
+    resetWrap.hidden = pending
+    if (pending) {
+      status.textContent = '待审阅 · 1 处建议'
+    } else if (state === 'accepted') {
+      status.textContent = '已采纳 · 可随时撤销'
+      result.textContent = '看暮色落进松林，再等清晨的第一缕光照亮雪山。'
+    } else {
+      status.textContent = '已退回 · 保留原句'
+      result.textContent = '等一场日落，再看清晨的第一缕光落在雪山上。'
+    }
+  }
+
+  $('#diff-accept').addEventListener('click', () => setDiffState('accepted'))
+  $('#diff-reject').addEventListener('click', () => setDiffState('rejected'))
+  $('#diff-reset').addEventListener('click', () => setDiffState('pending'))
+}
+
+/* Search Dialog */
 const finder = $('#finder')
 const query = $('#query')
 const results = $('#results')
@@ -55,13 +88,15 @@ const sections = [
   ['Markdown 写作', '#features', '排版 编辑 源码', 'write'],
   ['AI 协作', '#features', 'Codex Claude Code Agent 改稿 润色', 'agent'],
   ['沉浸阅读（开发版）', '#features', '划线 想法 阅读笔记 PDF TXT', 'read'],
+  ['读写方式与版本边界', '#workflow', '原稿 书架 审阅 采纳 文稿 入口'],
   ['iPhone 与跨设备读写计划', '#iphone', 'EPUB 书架 读书 同步 手机 离线'],
+  ['设计哲学与隐私边界', '#principles', '本地 标准 隐私 离线 Cloudflare'],
   ['文件保存与隐私', '#files', 'Markdown 本地 文件夹 账号'],
   ['接入本机 Agent', '#agent', 'AI 账户 权限 Codex Claude'],
   ['在线体验与数据', '#demo', '浏览器 安全 上传 保存'],
   ['使用指南', $('#guide-link').href, '教程 文档 帮助'],
   ['版本记录', $('#releases-link').href, '版本 更新 日志'],
-  ['GitHub 仓库', $('.utilities a').href, '代码 源码'],
+  ['GitHub 仓库', $('#repo-link').href, '代码 源码'],
   ['反馈问题', $('#issue-link').href, '建议 帮助 支持'],
 ]
 function search() {
@@ -70,7 +105,7 @@ function search() {
     ? sections.filter(([text, , tags]) =>
         words.every((word) => (text + ' ' + tags).toLowerCase().includes(word)),
       )
-    : sections.slice(0, 6)
+    : sections.slice(0, 7)
   $('#count').textContent = words[0]
     ? matches.length
       ? matches.length + ' 条结果'
@@ -131,6 +166,7 @@ for (const dialog of all('dialog')) {
   })
 }
 
+/* Image Zoom Viewer */
 const viewer = $('#viewer')
 const pan = viewer.querySelector('.pan')
 const photo = pan.querySelector('img')
@@ -153,6 +189,7 @@ pan.addEventListener('click', (event) => {
   if (event.target === pan) viewer.close()
 })
 
+/* Active Sub-Nav Location Spy */
 const links = all('.section-links a')
 const targets = links.map((link) => doc.querySelector(link.hash))
 let active
@@ -169,3 +206,20 @@ function updateLocation() {
 globalThis.addEventListener('scroll', updateLocation, { passive: true })
 globalThis.addEventListener('resize', updateLocation)
 updateLocation()
+
+/* Subtle Scroll Reveal */
+if ('IntersectionObserver' in globalThis && !globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  doc.documentElement.classList.add('js')
+  const reveals = all('.reveal')
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return
+        entry.target.classList.add('in')
+        observer.unobserve(entry.target)
+      })
+    },
+    { rootMargin: '0px 0px -6% 0px', threshold: 0.05 },
+  )
+  reveals.forEach((el) => observer.observe(el))
+}
