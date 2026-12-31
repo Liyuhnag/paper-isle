@@ -60,7 +60,7 @@
         <div id="menu-links" class="section-links">
           <a href="#overview" aria-current="location">概览</a>
           <a href="#highlights">亮点</a>
-          <a href="#studio">纸面体验</a>
+          <a href="#studio">自定义样式</a>
           <a href="#iphone">跨设备</a>
           <a href="#opensource">开源与安装</a>
         </div>
@@ -171,25 +171,31 @@
       </div>
     </section>
 
-    <!-- 3. Interactive Paper Studio Tile -->
+    <!-- 3. Interactive DIY Custom Style Studio Tile -->
     <section class="tile tile-light studio-section" id="studio" aria-labelledby="studio-title">
       <div class="wrap-mid">
         <div class="studio-head reveal">
-          <h2 class="display-lg" id="studio-title">四套纸面，为长文而调校。</h2>
-          <p class="lead-airy section-lead">内置霞鹜文楷与四套明暗纸张配色，让屏幕拥有印刷品般的呼吸感。切换纸面、体验中文 <kbd>/</kbd> 命令盲打，或点按润色感受本机 AI 逐句推敲。</p>
+          <p class="caption-strong kicker">自定义样式 · 真正 DIY 你的应用</p>
+          <h2 class="display-lg" id="studio-title"><span class="phrase">每一处样式，</span><span class="phrase">由你亲手定调。</span></h2>
+          <p class="lead-airy section-lead">不止于四套预设皮肤。配色生成器、H1/H2 标题装饰、字体字距、本地 TTF/WOFF2 字体导入、JSON/CSS 主题与自定义 <kbd>/</kbd> <kbd>@</kbd> 快捷命令——亲手把纸屿打磨成只属于你的应用。</p>
         </div>
 
-        <div class="utility-card paper-stage reveal" id="paper-stage" data-paper-theme="wisteria" data-view="doc">
+        <div class="utility-card paper-stage reveal" id="paper-stage" data-paper-theme="wisteria" data-h1-align="center" data-h2-style="twin" data-paper-font="sans" data-view="doc">
           <div class="paper-topbar">
-            <span class="caption paper-file mono">山野漫游计划.md</span>
+            <div class="paper-meta-bar">
+              <span class="caption paper-file mono">山野漫游计划.md</span>
+              <span class="fine-print paper-state mono" id="diy-summary">紫藤 · H1 居中 · 双子塔 H2 · 1.75</span>
+            </div>
             <div class="paper-tools">
               <button type="button" class="pill compact" id="btn-polish"><svg class="i" aria-hidden="true"><use href="#spark"/></svg><span>Codex 润色</span></button>
+              <button type="button" class="pearl-btn" id="btn-theme-json" aria-pressed="false">主题 JSON</button>
               <button type="button" class="pearl-btn" id="btn-ctx" aria-pressed="false">上下文 JSON</button>
             </div>
           </div>
 
           <div class="paper-body" id="studio-doc">
             <h3 class="paper-h1">山野漫游计划</h3>
+            <h4 class="paper-h2-live">傍晚沿着湖岸慢走</h4>
             <p class="paper-p">
               这次想去山里住上两天一夜。不赶路，也不打卡，沿着湖边的小径慢慢走，
               <mark class="paper-mark" id="paper-sentence">等一场日落，再看清晨的第一缕光落在雪山上。</mark>
@@ -212,6 +218,14 @@
             </div>
           </div>
 
+          <div class="paper-ctx" id="studio-theme-json" hidden>
+            <div class="json-head">
+              <p class="caption ctx-caption mono">实时生成纸屿 version: 1 主题配置 · 可直接导入应用复用或分享</p>
+              <button type="button" class="dark-utility-btn mono" id="btn-copy-theme">复制主题 JSON</button>
+            </div>
+            <pre class="ctx-code mono" id="theme-json-code"></pre>
+          </div>
+
           <div class="paper-ctx" id="studio-ctx" hidden>
             <p class="caption ctx-caption mono">本地 stdio 发送前预览 · 私人阅读批注绝不随请求附带</p>
             <pre class="ctx-code mono">{
@@ -225,19 +239,89 @@
           </div>
         </div>
 
-        <div class="studio-controls reveal">
-          <div class="chip-row finish-picker" role="group" aria-label="切换纸屿内置四套主题">
-            <button type="button" class="option-chip finish-chip" data-paper="wisteria" data-label="紫藤 · 柔和薰衣草纸面" aria-pressed="true"><span class="swatch" style="background:#7562e8" aria-hidden="true"></span><span>紫藤</span></button>
-            <button type="button" class="option-chip finish-chip" data-paper="book" data-label="书页 · 温润复古纸张" aria-pressed="false"><span class="swatch" style="background:#d9ccb6" aria-hidden="true"></span><span>书页</span></button>
-            <button type="button" class="option-chip finish-chip" data-paper="minimal" data-label="极简 · 纯净白纸黑字" aria-pressed="false"><span class="swatch" style="background:#f5f5f7" aria-hidden="true"></span><span>极简</span></button>
-            <button type="button" class="option-chip finish-chip" data-paper="ink" data-label="墨色 · 深邃夜间纸面" aria-pressed="false"><span class="swatch" style="background:#272729" aria-hidden="true"></span><span>墨色</span></button>
+        <!-- Apple Configurator DIY Workbench -->
+        <div class="utility-card diy-dock reveal" aria-label="DIY 自定义样式控制台">
+          <div class="diy-row">
+            <span class="caption-strong diy-label">纸面基底</span>
+            <div class="chip-row diy-chips" role="group" aria-label="选择基础纸面主题">
+              <button type="button" class="option-chip finish-chip" data-paper="wisteria" data-label="紫藤" data-accent="#5e4ae3" aria-pressed="true"><span class="swatch" style="background:#7562e8" aria-hidden="true"></span><span>紫藤</span></button>
+              <button type="button" class="option-chip finish-chip" data-paper="book" data-label="书页" data-accent="#8c5a2b" aria-pressed="false"><span class="swatch" style="background:#d9ccb6" aria-hidden="true"></span><span>书页</span></button>
+              <button type="button" class="option-chip finish-chip" data-paper="minimal" data-label="极简" data-accent="#1d1d1f" aria-pressed="false"><span class="swatch" style="background:#f5f5f7" aria-hidden="true"></span><span>极简</span></button>
+              <button type="button" class="option-chip finish-chip" data-paper="ink" data-label="墨色" data-accent="#2997ff" aria-pressed="false"><span class="swatch" style="background:#272729" aria-hidden="true"></span><span>墨色</span></button>
+            </div>
           </div>
-          <p class="caption-strong finish-caption" id="finish-caption">紫藤 · 柔和薰衣草纸面</p>
-          <div class="slash-strip" aria-label="点击体验中文斜杠命令">
-            <button type="button" class="pearl-btn slash-pill mono active" data-cmd="quote">/yy 引用</button>
-            <button type="button" class="pearl-btn slash-pill mono" data-cmd="h2">/2 二级标题</button>
-            <button type="button" class="pearl-btn slash-pill mono" data-cmd="table">/bg 表格</button>
-            <button type="button" class="pearl-btn slash-pill mono" data-cmd="code">/dmk 代码块</button>
+
+          <div class="diy-row">
+            <span class="caption-strong diy-label">自调主色</span>
+            <div class="chip-row diy-chips" role="group" aria-label="自定义主题强调色">
+              <button type="button" class="option-chip accent-chip" data-color="#5e4ae3" aria-pressed="true"><span class="swatch" style="background:#5e4ae3" aria-hidden="true"></span><span>锦葵紫</span></button>
+              <button type="button" class="option-chip accent-chip" data-color="#2a7b6f" aria-pressed="false"><span class="swatch" style="background:#2a7b6f" aria-hidden="true"></span><span>远山青</span></button>
+              <button type="button" class="option-chip accent-chip" data-color="#0066cc" aria-pressed="false"><span class="swatch" style="background:#0066cc" aria-hidden="true"></span><span>松烟蓝</span></button>
+              <button type="button" class="option-chip accent-chip" data-color="#8c5a2b" aria-pressed="false"><span class="swatch" style="background:#8c5a2b" aria-hidden="true"></span><span>赤陶棕</span></button>
+              <label class="option-chip color-picker-chip" for="diy-color">
+                <input type="color" id="diy-color" value="#5e4ae3" aria-label="自由选取任意主题主色">
+                <span class="mono" id="diy-color-hex">#5e4ae3</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="diy-controls-grid">
+            <div class="diy-group">
+              <span class="caption-strong diy-label">H1 标题</span>
+              <div class="diy-btns" role="group" aria-label="切换一级标题对齐方式">
+                <button type="button" class="pearl-btn diy-h1 active" data-h1="center" aria-pressed="true">居中</button>
+                <button type="button" class="pearl-btn diy-h1" data-h1="left" aria-pressed="false">左对齐</button>
+              </div>
+            </div>
+            <div class="diy-group">
+              <span class="caption-strong diy-label">H2 装饰</span>
+              <div class="diy-btns" role="group" aria-label="切换二级标题装饰样式">
+                <button type="button" class="pearl-btn diy-h2 active" data-h2="twin" aria-pressed="true">双子塔</button>
+                <button type="button" class="pearl-btn diy-h2" data-h2="capsule" aria-pressed="false">胶囊</button>
+              </div>
+            </div>
+            <div class="diy-group">
+              <span class="caption-strong diy-label">正文字体</span>
+              <div class="diy-btns" role="group" aria-label="切换正文字体风格">
+                <button type="button" class="pearl-btn diy-font active" data-font="sans" aria-pressed="true">无衬线</button>
+                <button type="button" class="pearl-btn diy-font" data-font="serif" aria-pressed="false">衬线</button>
+                <button type="button" class="pearl-btn diy-font" data-font="mono" aria-pressed="false">等宽</button>
+              </div>
+            </div>
+            <div class="diy-group">
+              <span class="caption-strong diy-label">行距呼吸</span>
+              <div class="diy-btns" role="group" aria-label="调整正文行距">
+                <button type="button" class="pearl-btn diy-lh" data-lh="1.55" aria-pressed="false">1.55</button>
+                <button type="button" class="pearl-btn diy-lh active" data-lh="1.75" aria-pressed="true">1.75</button>
+                <button type="button" class="pearl-btn diy-lh" data-lh="2" aria-pressed="false">2.0</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="diy-foot">
+            <div class="slash-strip" aria-label="点击体验中文斜杠命令">
+              <button type="button" class="pearl-btn slash-pill mono active" data-cmd="quote">/yy 引用</button>
+              <button type="button" class="pearl-btn slash-pill mono" data-cmd="h2">/2 二级标题</button>
+              <button type="button" class="pearl-btn slash-pill mono" data-cmd="table">/bg 表格</button>
+              <button type="button" class="pearl-btn slash-pill mono" data-cmd="code">/dmk 代码块</button>
+            </div>
+            <button type="button" class="text-link reset-link" id="btn-diy-reset">恢复默认</button>
+          </div>
+        </div>
+
+        <!-- 3-Column Real DIY Capabilities Strip -->
+        <div class="diy-pillars reveal" aria-label="纸屿深度自定义能力">
+          <div class="arch-item">
+            <strong class="body-strong">本机配色生成器 · 按项目独立</strong>
+            <p class="caption">浅色 8 套、深色 4 套起点，调主色自动推演标题、引用与代码块配色，并一键生成对应明暗方案。</p>
+          </div>
+          <div class="arch-item">
+            <strong class="body-strong">自由导入字体与 JSON / CSS 主题</strong>
+            <p class="caption">本地导入 TTF、OTF、WOFF2 字体，导出纸屿 JSON 主题，并兼容常用 CSS 变量与 Style Settings。</p>
+          </div>
+          <div class="arch-item">
+            <strong class="body-strong">自定义 / 与 @ 快捷命令</strong>
+            <p class="caption">随心更换触发符号与拼音简写，添加含 <code class="mono">{{选区}}</code> 的专属 Markdown 片段与个人 AI 提示词。</p>
           </div>
         </div>
       </div>
@@ -407,7 +491,7 @@ cd paper-isle &amp;&amp; npm ci &amp;&amp; npm start</pre>
           <a href="#highlights" data-slide="2">Markdown 写作</a>
           <a href="#highlights" data-slide="1">AI 协作</a>
           <a href="#highlights" data-slide="3">沉浸阅读</a>
-          <a href="#studio">纸面体验</a>
+          <a href="#studio">自定义样式</a>
           <a href="#iphone">跨设备计划</a>
         </div>
         <div><h3 class="caption-strong">下载与使用</h3>

@@ -135,9 +135,25 @@ try {
     await zoomImage.evaluate((img) => img.decode())
     await click('#viewer .close')
 
-    // Configurator-chip Paper Studio: finish chip, inline polish, slash cmd, context JSON
+    // Interactive DIY Custom Style Studio: preset, custom accent, H1/H2/font/lh, live Theme JSON, inline polish, slash cmd, context JSON
     await click('.finish-chip[data-paper="book"]')
     assert.equal(await page.locator('#paper-stage').getAttribute('data-paper-theme'), 'book')
+    await click('.accent-chip[data-color="#2a7b6f"]')
+    await click('.diy-h1[data-h1="left"]')
+    await click('.diy-h2[data-h2="capsule"]')
+    await click('.diy-font[data-font="serif"]')
+    await click('.diy-lh[data-lh="2"]')
+    assert.equal(await page.locator('#paper-stage').getAttribute('data-h1-align'), 'left')
+    assert.equal(await page.locator('#paper-stage').getAttribute('data-h2-style'), 'capsule')
+    assert.equal(await page.locator('#paper-stage').getAttribute('data-paper-font'), 'serif')
+    await click('#btn-theme-json')
+    assert.equal(await page.locator('#studio-theme-json').isVisible(), true)
+    const exportedJson = await page.locator('#theme-json-code').innerText()
+    assert.match(exportedJson, /"align": "left"/)
+    assert.match(exportedJson, /"h2Style": "capsule"/)
+    assert.match(exportedJson, /"accent": "#2a7b6f"/)
+    await click('#btn-theme-json')
+    assert.equal(await page.locator('#studio-doc').isVisible(), true)
     await click('#btn-polish')
     assert.equal(await page.locator('#inline-review').isVisible(), true)
     await click('#review-accept')
@@ -148,6 +164,8 @@ try {
     assert.equal(await page.locator('#studio-ctx').isVisible(), true)
     await click('#btn-ctx')
     assert.equal(await page.locator('#studio-doc').isVisible(), true)
+    await click('#btn-diy-reset')
+    assert.equal(await page.locator('#paper-stage').getAttribute('data-h1-align'), 'center')
 
     // Open-Source terminal switcher
     await click('#term-verify')

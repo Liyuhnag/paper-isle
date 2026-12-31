@@ -28,8 +28,7 @@ function syncPaperFinish(dark) {
   if (!btn) return
   stage.dataset.paperTheme = target
   all('.finish-chip').forEach((d) => d.setAttribute('aria-pressed', String(d === btn)))
-  const cap = $('#finish-caption')
-  if (cap) cap.textContent = btn.dataset.label
+  if (globalThis.__syncDiyPreset) globalThis.__syncDiyPreset(target, btn.dataset.accent)
 }
 
 function applyTheme(theme, persist) {
@@ -162,15 +161,28 @@ if (track) {
   updateCarouselUI(0)
 }
 
-/* Interactive Paper Studio (configurator-option-chip + streaming rewrite + slash) */
+/* Interactive DIY Custom Style Studio */
 const stage = $('#paper-stage')
 if (stage) {
   const finishChips = all('.finish-chip')
-  const finishCaption = $('#finish-caption')
+  const accentChips = all('.accent-chip')
+  const colorInput = $('#diy-color')
+  const colorHex = $('#diy-color-hex')
+  const colorPickerChip = colorInput?.closest('.color-picker-chip')
+  const h1Btns = all('.diy-h1')
+  const h2Btns = all('.diy-h2')
+  const fontBtns = all('.diy-font')
+  const lhBtns = all('.diy-lh')
+  const diySummary = $('#diy-summary')
   const studioDoc = $('#studio-doc')
+  const studioThemeJson = $('#studio-theme-json')
+  const themeJsonCode = $('#theme-json-code')
   const studioCtx = $('#studio-ctx')
+  const btnThemeJson = $('#btn-theme-json')
+  const btnCopyTheme = $('#btn-copy-theme')
   const btnCtx = $('#btn-ctx')
   const btnPolish = $('#btn-polish')
+  const btnReset = $('#btn-diy-reset')
   const reviewBox = $('#inline-review')
   const reviewText = $('#review-text')
   const reviewStatus = $('#review-status')
@@ -178,21 +190,188 @@ if (stage) {
   const paperSlot = $('#paper-slot')
   const slashPills = all('.slash-pill')
 
+  const presetMeta = {
+    wisteria: { name: '紫藤', decoration: 'paper', paper: '#faf9ff', text: '#1d1d1f', border: '#e4dff5' },
+    book: { name: '书页', decoration: 'book', paper: '#f8f4eb', text: '#2c241b', border: '#e3d9c6' },
+    minimal: { name: '极简', decoration: 'minimal', paper: '#ffffff', text: '#1d1d1f', border: '#e0e0e0' },
+    ink: { name: '墨色', decoration: 'paper', paper: '#252527', text: '#ffffff', border: '#3a3a3e' },
+  }
+
+  const diyState = {
+    preset: stage.dataset.paperTheme || 'wisteria',
+    accent: stage.dataset.paperTheme === 'ink' ? '#2997ff' : '#5e4ae3',
+    h1: 'center',
+    h2: 'twin',
+    font: 'sans',
+    lh: 1.75,
+  }
+
+  function buildThemeJson() {
+    const meta = presetMeta[diyState.preset] || presetMeta.wisteria
+    const mode = diyState.preset === 'ink' ? 'dark' : 'light'
+    return JSON.stringify(
+      {
+        version: 1,
+        name: `我的纸屿 · ${meta.name}`,
+        decoration: meta.decoration,
+        align: diyState.h1,
+        h2Style: diyState.h2,
+        lineHeight: diyState.lh,
+        [mode]: {
+          paper: meta.paper,
+          text: meta.text,
+          heading: diyState.accent,
+          accent: diyState.accent,
+          border: meta.border,
+        },
+      },
+      null,
+      2,
+    )
+  }
+
+  function renderDiy() {
+    const meta = presetMeta[diyState.preset] || presetMeta.wisteria
+    stage.dataset.paperTheme = diyState.preset
+    stage.dataset.h1Align = diyState.h1
+    stage.dataset.h2Style = diyState.h2
+    stage.dataset.paperFont = diyState.font
+    stage.style.setProperty('--p-accent', diyState.accent)
+    stage.style.setProperty('--p-lh', String(diyState.lh))
+    if (colorInput) colorInput.value = diyState.accent
+    if (colorHex) colorHex.textContent = diyState.accent.toLowerCase()
+    const matchedPresetAccent = accentChips.some((c) => c.dataset.color.toLowerCase() === diyState.accent.toLowerCase())
+    accentChips.forEach((c) =>
+      c.setAttribute('aria-pressed', String(c.dataset.color.toLowerCase() === diyState.accent.toLowerCase())),
+    )
+    if (colorPickerChip) colorPickerChip.setAttribute('aria-pressed', String(!matchedPresetAccent))
+    finishChips.forEach((d) => d.setAttribute('aria-pressed', String(d.dataset.paper === diyState.preset)))
+    h1Btns.forEach((b) => {
+      const on = b.dataset.h1 === diyState.h1
+      b.classList.toggle('active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+    h2Btns.forEach((b) => {
+      const on = b.dataset.h2 === diyState.h2
+      b.classList.toggle('active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+    fontBtns.forEach((b) => {
+      const on = b.dataset.font === diyState.font
+      b.classList.toggle('active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+    lhBtns.forEach((b) => {
+      const on = Number(b.dataset.lh) === diyState.lh
+      b.classList.toggle('active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+    if (diySummary) {
+      const h1Label = diyState.h1 === 'center' ? 'H1 居中' : 'H1 左对齐'
+      const h2Label = diyState.h2 === 'twin' ? '双子塔 H2' : '胶囊 H2'
+      diySummary.textContent = `${meta.name} · ${h1Label} · ${h2Label} · ${diyState.lh}`
+    }
+    if (themeJsonCode) themeJsonCode.textContent = buildThemeJson()
+  }
+
+  function setStageView(view) {
+    studioDoc.hidden = view !== 'doc'
+    studioThemeJson.hidden = view !== 'theme'
+    studioCtx.hidden = view !== 'ctx'
+    btnThemeJson.setAttribute('aria-pressed', String(view === 'theme'))
+    btnThemeJson.textContent = view === 'theme' ? '返回预览' : '主题 JSON'
+    btnCtx.setAttribute('aria-pressed', String(view === 'ctx'))
+    btnCtx.textContent = view === 'ctx' ? '返回预览' : '上下文 JSON'
+  }
+
+  globalThis.__syncDiyPreset = (preset, accent) => {
+    diyState.preset = preset
+    if (accent) diyState.accent = accent
+    renderDiy()
+  }
+  renderDiy()
+
   finishChips.forEach((chip) => {
     chip.addEventListener('click', () => {
       manualPaperTheme = true
-      finishChips.forEach((d) => d.setAttribute('aria-pressed', String(d === chip)))
-      stage.dataset.paperTheme = chip.dataset.paper
-      finishCaption.textContent = chip.dataset.label
+      diyState.preset = chip.dataset.paper
+      diyState.accent = chip.dataset.accent
+      renderDiy()
     })
   })
 
+  accentChips.forEach((chip) => {
+    chip.addEventListener('click', () => {
+      manualPaperTheme = true
+      diyState.accent = chip.dataset.color
+      renderDiy()
+    })
+  })
+
+  colorInput?.addEventListener('input', () => {
+    manualPaperTheme = true
+    diyState.accent = colorInput.value
+    renderDiy()
+  })
+
+  h1Btns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      diyState.h1 = btn.dataset.h1
+      renderDiy()
+    })
+  })
+
+  h2Btns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      diyState.h2 = btn.dataset.h2
+      renderDiy()
+    })
+  })
+
+  fontBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      diyState.font = btn.dataset.font
+      renderDiy()
+    })
+  })
+
+  lhBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      diyState.lh = Number(btn.dataset.lh)
+      renderDiy()
+    })
+  })
+
+  btnThemeJson.addEventListener('click', () => {
+    setStageView(studioThemeJson.hidden ? 'theme' : 'doc')
+  })
+
   btnCtx.addEventListener('click', () => {
-    const showCtx = studioCtx.hidden
-    studioCtx.hidden = !showCtx
-    studioDoc.hidden = showCtx
-    btnCtx.setAttribute('aria-pressed', String(showCtx))
-    btnCtx.textContent = showCtx ? '返回文稿' : '上下文 JSON'
+    setStageView(studioCtx.hidden ? 'ctx' : 'doc')
+  })
+
+  btnCopyTheme?.addEventListener('click', async () => {
+    await copyText(buildThemeJson())
+    const label = btnCopyTheme.textContent
+    btnCopyTheme.textContent = '已复制 JSON'
+    notify('已复制当前 DIY 主题 JSON，可直接导入纸屿')
+    globalThis.setTimeout(() => {
+      btnCopyTheme.textContent = label
+    }, 1400)
+  })
+
+  btnReset?.addEventListener('click', () => {
+    manualPaperTheme = false
+    const dark = doc.documentElement.dataset.theme === 'dark'
+    diyState.preset = dark ? 'ink' : 'wisteria'
+    diyState.accent = dark ? '#2997ff' : '#5e4ae3'
+    diyState.h1 = 'center'
+    diyState.h2 = 'twin'
+    diyState.font = 'sans'
+    diyState.lh = 1.75
+    setStageView('doc')
+    renderDiy()
+    notify('已恢复默认纸面样式')
   })
 
   const originalSentence = '等一场日落，再看清晨的第一缕光落在雪山上。'
@@ -206,10 +385,7 @@ if (stage) {
 
   function streamRewrite(idx) {
     globalThis.clearInterval(streamTimer)
-    studioCtx.hidden = true
-    studioDoc.hidden = false
-    btnCtx.setAttribute('aria-pressed', 'false')
-    btnCtx.textContent = '上下文 JSON'
+    setStageView('doc')
     reviewBox.hidden = false
     const full = rewrites[idx]
     if (reducedMotion()) {
@@ -269,10 +445,7 @@ if (stage) {
   }
   slashPills.forEach((pill) => {
     pill.addEventListener('click', () => {
-      studioCtx.hidden = true
-      studioDoc.hidden = false
-      btnCtx.setAttribute('aria-pressed', 'false')
-      btnCtx.textContent = '上下文 JSON'
+      setStageView('doc')
       slashPills.forEach((p) => p.classList.toggle('active', p === pill))
       paperSlot.innerHTML = blocks[pill.dataset.cmd]
     })
@@ -345,7 +518,7 @@ const paletteItems = [
   { text: '本机编程 Agent 协作推敲', url: '#highlights', slide: 1, tags: 'Codex Claude Code Agent 改稿 润色 stdio 只读', kind: '亮点' },
   { text: '无感 Markdown 即时排版', url: '#highlights', slide: 2, tags: '排版 编辑 源码 拼音 斜杠 表格 大纲', kind: '亮点' },
   { text: '沉浸阅读与无痕笔记（开发版）', url: '#highlights', slide: 3, tags: '划线 想法 阅读笔记 PDF TXT 微信读书', kind: '亮点' },
-  { text: '四套纸面与 / 命令试玩', url: '#studio', tags: '紫藤 墨色 书页 极简 上下文 JSON 试玩', kind: '互动' },
+  { text: '自定义样式与 DIY 主题工坊', url: '#studio', tags: 'diy 自定义 样式 主题 配色 生成器 字体 标题 json css 紫藤 墨色 书页 极简', kind: 'DIY' },
   { text: 'iPhone 与跨设备读写计划', url: '#iphone', tags: 'EPUB 书架 读书 同步 手机 离线 Cloudflare', kind: '规划' },
   { text: '文件保存与隐私', url: '#files', tags: 'Markdown 本地 文件夹 账号', kind: '问答' },
   { text: '接入本机 Agent', url: '#agent', tags: 'AI 账户 权限 Codex Claude', kind: '问答' },
