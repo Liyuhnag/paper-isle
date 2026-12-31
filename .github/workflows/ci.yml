@@ -1,0 +1,77 @@
+name: CI
+run-name: CI · ${{ github.head_ref || github.ref_name }}
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Supersede old PR revisions without cancelling a release that calls CI.
+concurrency:
+  group: paper-isle-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  editor:
+    name: Editor and storage tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:tools
+
+  desktop:
+    name: macOS · Apple Silicon
+    # Restrict the fallback to a hosted Mac. The release target stays arm64.
+    runs-on: ${{ vars.PAPER_ISLE_MACOS_INTEL == 'true' && 'macos-26-intel' || 'macos-26' }}
+    timeout-minutes: 40
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '14.0'
+    steps:
+      - *checkout
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install Rust stable
+        id: rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt
+          rustup default stable
+          echo "version=$(rustc -V | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path src-nsh/Cargo.toml --check
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            src-nsh/target/ci
+          key: macos-26-ci-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('src-nsh/Cargo.lock') }}
+          restore-keys: |
+            macos-26-ci-${{ runner.arch }}-${{ steps.rust.outputs.version }}-
+      - name: Run Rust unit tests
+        run: cargo test --locked --profile ci --manifest-path src-nsh/Cargo.toml
+        timeout-minutes: 25
+      - name: Run NSH smoke test
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          cargo run --locked --profile ci --manifest-path src-nsh/Cargo.toml --features smoke 2>&1 | tee "$RUNNER_TEMP/smoke.log"
+          grep -q 'NSH smoke test: SMOKE_OK' "$RUNNER_TEMP/smoke.log"
+      - name: Check book import and shelf navigation
+        timeout-minutes: 5
+        env:
+          PAPER_ISLE_SHELF_ONLY: '1'
+        run: cargo run --locked --profile ci --manifest-path src-nsh/Cargo.toml --features smoke

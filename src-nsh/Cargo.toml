@@ -47,3 +47,9 @@ debug = 0
 opt-level = 1
 codegen-units = 16
 strip = true
+
+# Exercise release-mode code paths without optimizing the test binaries.
+[profile.ci]
+inherits = "release"
+opt-level = 0
+codegen-units = 256

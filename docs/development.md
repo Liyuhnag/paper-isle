@@ -1,6 +1,6 @@
 # 纸屿开发与发布
 
-[返回首页](../README.md) · [使用指南](guide.md) · [CI and Release](https://github.com/Liyuhnag/paper-isle/actions/workflows/release.yml)
+[返回首页](../README.md) · [使用指南](guide.md) · [CI 检查](../.github/workflows/ci.yml) · [CD 发布](../.github/workflows/release.yml)
 
 ## 本地开发
 
@@ -85,7 +85,7 @@ cargo test --release --manifest-path src-nsh/Cargo.toml local_cli_write_file -- 
 
 ## 发布 macOS 版本
 
-日常开发使用功能分支，向 `main` 提交 PR。PR 会运行 TypeScript 工具检查、Rust 测试、NSH 原生窗口测试和 macOS 打包验证。合并后，流水线会重新验证实际进入主分支的提交，通过后自动发布到 [GitHub Releases](https://github.com/Liyuhnag/paper-isle/releases)。
+日常开发使用功能分支，向 `main` 提交 PR。PR 只运行 CI 检查，包括 TypeScript 工具、Rust 测试和 NSH 原生窗口测试。测试使用关闭优化的 Cargo `ci` 配置。CD 会在主分支复用同一套检查，确认需要发布后再用 `release` 配置构建并校验安装包，发布到 [GitHub Releases](https://github.com/Liyuhnag/paper-isle/releases)。
 
 | 触发方式 | 版本变化示例 |
 | --- | --- |
@@ -95,7 +95,7 @@ cargo test --release --manifest-path src-nsh/Cargo.toml local_cli_write_file -- 
 
 要让合并后的检查照常运行、仅手动发布次版本或大版本，可在合并提交标题末尾添加 `[manual release]`，本次合并就不会自动发布修订版。将审核后的发布说明保存为 `docs/releases/vX.Y.Z.md`，首行使用 `# 纸屿 vX.Y.Z · 版本主题`，空一行后写正文。发布时会使用这份标题和正文。没有对应文件时沿用自动生成的说明。
 
-手动发布时打开 [CI and Release](https://github.com/Liyuhnag/paper-isle/actions/workflows/release.yml)，点 **Run workflow**，选择 `main` 和升级类型。每次手动运行都会基于当前主分支单独发布一个版本。需要重试失败的任务时，使用原任务的 **Re-run failed jobs**。
+手动发布时打开 [CI 检查](../.github/workflows/ci.yml) · [CD 发布](../.github/workflows/release.yml)，点 **Run workflow**，选择 `main` 和升级类型。每次手动运行都会基于当前主分支单独发布一个版本。需要重试失败的任务时，使用原任务的 **Re-run failed jobs**。
 
 正式版本以 `vX.Y.Z` 标签为准。首次发布以项目版本 `0.1.0` 为起点。流水线在构建目录同步 npm 和 Cargo 版本，打包脚本将同一版本写入 Info.plist，主分支的开发版本保持不变。测试和打包全部通过后，流水线给对应提交打标签、上传 Apple Silicon ZIP 和 SHA-256 校验文件，再公开 Release。
 
