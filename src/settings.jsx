@@ -18,6 +18,7 @@ import {
 import { Menu } from './controls'
 import { importTheme } from './themes'
 import { ShortcutSettings } from './shortcut-settings'
+import { PhoneSettings } from './phone-settings'
 import { AgentSettings } from './agent-options'
 import { ImageSettings } from './image-settings'
 import { PaletteEditor } from './palette-editor'
@@ -407,6 +408,7 @@ export function SettingsPage({
               onExpand={(kind) => (kind ? navigation.jump(kind) : navigation.setExpanded(''))}
             />
             {desktop && <AgentSettings prefs={agents} />}
+            {desktop && <PhoneSettings document={previewDocument} />}
             <ImageSettings key={storageVersion} project={project} save={saveStorage} />
             <section aria-labelledby="settings-layout">
               <div className="layout-heading">

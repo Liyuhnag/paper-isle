@@ -28,6 +28,7 @@ const css =
   (await readFile('src/style.css', 'utf8')) +
   '\n' +
   (desktop ? (await readFile('src/agent-options.css', 'utf8')) + '\n' : '') +
+  (desktop ? (await readFile('src/phone-settings.css', 'utf8')) + '\n' : '') +
   (await readFile('src/markdown.css', 'utf8')) +
   '\n' +
   (await readFile('src/palette.css', 'utf8')) +
@@ -47,6 +48,7 @@ const licenses = await Promise.all(
     'assets/palette/Everforest-LICENSE',
     'assets/palette/Lucide-LICENSE',
     'node_modules/pinyin-pro/LICENSE',
+    ...(desktop ? ['node_modules/qrcode.react/LICENSE'] : []),
   ].map((path) => readFile(path, 'utf8')),
 )
 const html = `<!doctype html>

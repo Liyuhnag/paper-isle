@@ -2,6 +2,7 @@ mod agent;
 mod clipboard;
 mod files;
 mod menu;
+mod phone;
 mod storage;
 mod watch;
 
@@ -283,6 +284,7 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
         .manage(Projects::default())
         .manage(agent::Agents::default())
         .manage(Session::default())
+        .manage(phone::Bridge::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("local-navigation")
@@ -310,6 +312,7 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
             });
         })
         .invoke_handler(tauri::generate_handler![
+            phone::phone,
             clipboard::copy_content,
             clipboard::paste_content,
             agent::local_agents,
@@ -338,7 +341,10 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
         .build(context)
         .expect("无法启动纸屿")
         .run(|app, event| match event {
-            RunEvent::Exit => app.state::<agent::Agents>().close(None),
+            RunEvent::Exit => {
+                app.state::<phone::Bridge>().stop();
+                app.state::<agent::Agents>().close(None);
+            }
             RunEvent::WindowEvent {
                 event: WindowEvent::CloseRequested { api, .. },
                 ..

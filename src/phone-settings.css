@@ -1,0 +1,67 @@
+.phone-settings {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.phone-settings p {
+  color: var(--sub);
+  margin: 7px 0 12px;
+  line-height: 1.65;
+}
+.phone-settings button {
+  padding: 6px 10px;
+  border-radius: 8px;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--purple);
+}
+.phone-settings button:enabled:hover {
+  background: var(--tint);
+}
+.phone-settings .phone-primary {
+  background: var(--purple);
+  color: var(--canvas);
+  padding: 8px 14px;
+}
+.phone-settings .phone-primary:enabled:hover {
+  background: var(--accent);
+}
+.phone-settings [role='alert'] {
+  color: color-mix(in srgb, #d4523d 84%, var(--text));
+}
+.phone-invite,
+.phone-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.phone-invite {
+  gap: 16px;
+  margin-top: 15px;
+}
+.phone-invite > svg {
+  border-radius: 10px;
+  outline: 1px solid var(--edge);
+}
+.phone-invite > div {
+  flex: 1 1 240px;
+}
+.phone-invite code {
+  background: var(--soft);
+  border-radius: 6px;
+  padding: 7px 10px;
+  display: block;
+  font-family: var(--mono);
+  user-select: all;
+}
+.phone-actions b {
+  font: 600 26px var(--mono);
+  letter-spacing: 0.12em;
+  margin-right: 8px;
+}
+.phone-actions span {
+  color: var(--sub);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}

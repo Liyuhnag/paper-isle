@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "npm run desktop",
-    "test": "npm run build && node scripts/check.mjs && node scripts/slash.mjs && node scripts/shortcuts.mjs && node scripts/ai-shortcuts.mjs && node scripts/agent-context.mjs && node scripts/editor-menu.mjs && node scripts/pane-resize.mjs && node scripts/build.mjs --desktop && node scripts/local-agent.mjs && node scripts/reload-project.mjs && node scripts/projects.mjs && node scripts/controls.mjs && node scripts/tree.mjs && node scripts/notes.mjs && node scripts/formats.mjs && node scripts/close-project.mjs && node scripts/settings.mjs && node scripts/themes.mjs && node scripts/palette.mjs && node scripts/fonts.mjs && node scripts/typography.mjs && node scripts/inline-quote.mjs && node scripts/code-blocks.mjs && node scripts/table-menu.mjs && node scripts/table-widths.mjs && node scripts/rich-note.mjs && node scripts/project-images.mjs",
+    "test": "npm run build && node scripts/check.mjs && node scripts/slash.mjs && node scripts/shortcuts.mjs && node scripts/ai-shortcuts.mjs && node scripts/agent-context.mjs && node scripts/editor-menu.mjs && node scripts/pane-resize.mjs && node scripts/build.mjs --desktop && node scripts/local-agent.mjs && node scripts/phone.mjs && node scripts/reload-project.mjs && node scripts/projects.mjs && node scripts/controls.mjs && node scripts/tree.mjs && node scripts/notes.mjs && node scripts/formats.mjs && node scripts/close-project.mjs && node scripts/settings.mjs && node scripts/themes.mjs && node scripts/palette.mjs && node scripts/fonts.mjs && node scripts/typography.mjs && node scripts/inline-quote.mjs && node scripts/code-blocks.mjs && node scripts/table-menu.mjs && node scripts/table-widths.mjs && node scripts/rich-note.mjs && node scripts/project-images.mjs",
     "desktop": "tauri dev --release --no-dev-server",
     "desktop:build": "tauri build --bundles app",
     "desktop:test": "node scripts/build.mjs --desktop && cargo test --release --manifest-path src-tauri/Cargo.toml",
@@ -38,6 +38,7 @@
     "@tauri-apps/api": "2.11.1",
     "lucide-react": "0.562.0",
     "pinyin-pro": "3.29.4",
+    "qrcode.react": "4.2.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
