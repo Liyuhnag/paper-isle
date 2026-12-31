@@ -16,6 +16,7 @@
     "test": "npm run test:tools && npm run desktop:test && npm run desktop:smoke",
     "typecheck": "tsc --noEmit",
     "test:tools": "npm run typecheck && node scripts/native-icons.ts --check && node --test scripts/release.test.ts scripts/publish-release.test.ts",
+    "release": "node scripts/publish-release.ts",
     "desktop": "MACOSX_DEPLOYMENT_TARGET=14.0 cargo run --locked --release --manifest-path src-nsh/Cargo.toml",
     "desktop:build": "node scripts/package-macos.ts --app-only",
     "desktop:icons": "node scripts/native-icons.ts",

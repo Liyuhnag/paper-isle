@@ -4,15 +4,13 @@ run-name: CI · ${{ github.head_ref || github.ref_name }}
 on:
   pull_request:
     branches: [main]
-  workflow_call:
 
 permissions:
   contents: read
 
-# Supersede old PR revisions without cancelling a release that calls CI.
 concurrency:
   group: paper-isle-ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   editor:
@@ -43,8 +41,8 @@ jobs:
 
   desktop:
     name: macOS · Apple Silicon
-    # Restrict the fallback to a hosted Mac. The release target stays arm64.
-    runs-on: ${{ vars.PAPER_ISLE_MACOS_INTEL == 'true' && 'macos-26-intel' || 'macos-26' }}
+    # Only allow GitHub-hosted Apple Silicon images, including for fork PRs.
+    runs-on: ${{ vars.PAPER_ISLE_MACOS_IMAGE == 'macos-15' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 40
     env:
       MACOSX_DEPLOYMENT_TARGET: '14.0'
@@ -53,12 +51,17 @@ jobs:
         with:
           persist-credentials: false
       - *node
-      - name: Install Rust stable
+      - name: Verify Apple Silicon and install native Rust
         id: rust
         run: |
+          test "$RUNNER_ARCH" = ARM64
+          test "$(uname -m)" = arm64
           rustup toolchain install stable --profile minimal --component rustfmt
           rustup default stable
-          echo "version=$(rustc -V | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+          rustc -vV | grep -Fx 'host: aarch64-apple-darwin'
+          macos=$(sw_vers -productVersion | cut -d. -f1)
+          version=$(rustc -V | cut -d ' ' -f 2)
+          echo "cache=macos-$macos-$RUNNER_ARCH-$version" >> "$GITHUB_OUTPUT"
       - name: Check Rust formatting
         run: cargo fmt --manifest-path src-nsh/Cargo.toml --check
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -67,9 +70,9 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             src-nsh/target/ci
-          key: macos-26-ci-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('src-nsh/Cargo.lock') }}
+          key: ${{ steps.rust.outputs.cache }}-ci-${{ hashFiles('src-nsh/Cargo.lock') }}
           restore-keys: |
-            macos-26-ci-${{ runner.arch }}-${{ steps.rust.outputs.version }}-
+            ${{ steps.rust.outputs.cache }}-ci-
       - name: Run Rust unit tests
         run: cargo test --locked --profile ci --manifest-path src-nsh/Cargo.toml
         timeout-minutes: 25
