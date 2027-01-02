@@ -307,7 +307,26 @@ impl Library {
     }
 }
 
-#[derive(Default, Serialize, Deserialize, Clone)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MarkStyle {
+    Highlight,
+    Wave,
+    #[serde(other)]
+    Underline,
+}
+
+impl MarkStyle {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Highlight => "荧光笔",
+            Self::Underline => "下划线",
+            Self::Wave => "波浪线",
+        }
+    }
+}
+
+#[derive(Default, Debug, PartialEq, Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct Mark {
     pub quote: String,
@@ -316,6 +335,19 @@ pub struct Mark {
     pub page: usize,
     pub offset: f32,
     pub bookmark: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<MarkStyle>,
+}
+
+impl Mark {
+    // Before styles were stored, text pages used a line and PDFs a yellow fill.
+    pub fn appearance(&self) -> MarkStyle {
+        self.style.unwrap_or(if self.page == 0 {
+            MarkStyle::Underline
+        } else {
+            MarkStyle::Highlight
+        })
+    }
 }
 
 #[derive(Default, Serialize, Deserialize, Clone)]
@@ -331,10 +363,39 @@ pub struct Reading {
 }
 
 impl Reading {
+    pub fn excerpt(&self, quote: &str, start: u32, page: usize) -> Option<usize> {
+        self.marks
+            .iter()
+            .position(|m| !m.bookmark && m.page == page && m.start == start && m.quote == quote)
+    }
+
+    // A menu may outlive the row that opened it. Verify the snapshot before
+    // modifying a record, particularly after filtering or deleting a neighbor.
+    pub fn update_mark(
+        &mut self,
+        index: usize,
+        original: &Mark,
+        replacement: Option<Mark>,
+    ) -> bool {
+        if self.marks.get(index) != Some(original) {
+            return false;
+        }
+        if let Some(mark) = replacement {
+            self.marks[index] = mark;
+        } else {
+            self.marks.remove(index);
+        }
+        true
+    }
+
     pub fn export(&self, path: &str) -> String {
         let mut out = format!("# {path} · 阅读笔记\n");
         for m in &self.marks {
-            let title = if m.bookmark { "书签" } else { "摘录" };
+            let title = if m.bookmark {
+                "书签".to_owned()
+            } else {
+                format!("摘录 · {}", m.appearance().name())
+            };
             let page = if m.page > 0 {
                 format!(" · 第 {} 页", m.page)
             } else {
@@ -478,6 +539,53 @@ mod tests {
         ] {
             assert!(relative_link("甲/乙.md", path).is_none(), "{path}");
         }
+    }
+    #[test]
+    fn older_notes_keep_their_text_and_pdf_presentation() {
+        let before = r#"{"marks":[{"quote":"字","start":2,"thought":"原来的想法"},{"quote":"字","page":3},{"quote":"第 4 页","bookmark":true}]}"#;
+        let reading: Reading = serde_json::from_str(before).unwrap();
+        assert_eq!(reading.marks[0].appearance(), MarkStyle::Underline);
+        assert_eq!(reading.marks[1].appearance(), MarkStyle::Highlight);
+        assert_eq!(reading.marks[0].thought, "原来的想法");
+        assert!(reading.marks[2].bookmark);
+        assert_eq!(reading.excerpt("第 4 页", 0, 0), None);
+        assert_eq!(reading.excerpt("字", 2, 0), Some(0));
+        assert_eq!(reading.excerpt("字", 0, 3), Some(1));
+    }
+    #[test]
+    fn style_edits_survive_serialization_without_touching_other_notes() {
+        let a = Mark {
+            quote: "一行文字".into(),
+            thought: "保留想法".into(),
+            ..Default::default()
+        };
+        let b = Mark {
+            start: 10,
+            ..a.clone()
+        };
+        let mut r = Reading {
+            marks: vec![a.clone(), b.clone()],
+            ..Default::default()
+        };
+        assert_eq!(r.excerpt(&a.quote, 10, 0), Some(1));
+        for style in [MarkStyle::Highlight, MarkStyle::Underline, MarkStyle::Wave] {
+            let original = r.marks[0].clone();
+            let updated = Mark {
+                style: Some(style),
+                ..original.clone()
+            };
+            assert!(r.update_mark(0, &original, Some(updated)));
+            let raw = serde_json::to_string(&r).unwrap();
+            r = serde_json::from_str(&raw).unwrap();
+            assert_eq!(r.marks.len(), 2);
+            assert_eq!(r.marks[0].appearance(), style);
+            assert_eq!(r.marks[0].thought, a.thought);
+            assert_eq!(r.marks[1], b);
+            assert!(r.export("读书.md").contains(style.name()));
+        }
+        assert!(!r.update_mark(0, &a, None));
+        assert!(r.update_mark(1, &b, None));
+        assert!(!r.update_mark(1, &b, None));
     }
     #[test]
     fn reading_export_preserves_multiline_quotes_and_thoughts() {

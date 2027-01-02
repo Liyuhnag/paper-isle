@@ -4,10 +4,9 @@ use crate::{
     ui::*,
     workspace::{Panel, Ui},
 };
-use nsh_core::{
-    element::desktop::{MenuItem, popup_menu},
-    prelude::*,
-};
+use nsh_core::prelude::*;
+pub mod picker;
+use picker::Picker;
 use serde_json::{Value, json};
 
 const SECTIONS: [(&str, &str, &str); 12] = [
@@ -143,6 +142,9 @@ impl Nav {
     fn track(self, ui: Ui, e: &ScrollEvent) {
         let y = e.offset.y.0;
         let changed = (self.offset.replace(y) - y).abs() > 0.5;
+        if changed && matches!(ui.sheet.get_untracked(), Sheet::Appearance(..)) {
+            ui.sheet.set(Sheet::None);
+        }
         if !changed || self.waiting.get() != 0 || self.palette.get_untracked() {
             return;
         }
@@ -387,21 +389,6 @@ pub fn segment(
 pub fn segments() -> View {
     row().gap(px(1.)).p(px(3.)).bg(SOFT).rounded(px(9.))
 }
-fn picker(name: &str, font: Option<String>, open: impl Fn() + 'static) -> View {
-    btn(open)
-        .w(px(186.))
-        .h(px(35.))
-        .bg(SOFT)
-        .px(px(13.))
-        .rounded(px(8.))
-        .child(
-            label(name, 14., if font.is_some() { PURPLE } else { INK })
-                .truncate()
-                .flex_1()
-                .when_some(font, |v, f| v.font_family(f).text_size(px(16.))),
-        )
-        .child(icon("ChevronDown", 15., ICON))
-}
 fn import_action(open: impl Fn() + 'static) -> View {
     btn(open)
         .gap(px(6.))
@@ -418,28 +405,22 @@ fn apply_theme(ui: Ui, index: usize, custom: Value) {
     ui.theme.set(index);
     ui.persist()
 }
-fn choose_theme(ui: Ui) {
-    let mut choices: Vec<_> = THEMES
-        .into_iter()
-        .enumerate()
-        .map(|(i, name)| {
-            MenuItem::new(name)
-                .checked(ui.theme.get() == i && ui.custom.get().is_null())
-                .on_select(move || apply_theme(ui, i, Value::Null))
-        })
-        .collect();
-    choices.push(MenuItem::separator());
-    choices.push(MenuItem::new("导出主题…").on_select(move||{
-        let mut custom=ui.custom.get();
-        if custom.is_null(){
-            let (text,heading,accent,paper)=match ui.theme.get(){0=>("#503e68","#6540b8","#7553ca","#ffffff"),3=>("#443c35","#302b26","#916041","#fcfaf5"),_=>("#393b45","#22232b","#735ce5","#ffffff")};
-            custom=json!({"version":1,"name":format!("{} 副本",THEMES[ui.theme.get()]),"decoration":(["paper","paper","minimal","book"][ui.theme.get()]),
+fn export_theme(ui: Ui) {
+    let mut custom = ui.custom.get();
+    if custom.is_null() {
+        let (text, heading, accent, paper) = match ui.theme.get() {
+            0 => ("#503e68", "#6540b8", "#7553ca", "#ffffff"),
+            3 => ("#443c35", "#302b26", "#916041", "#fcfaf5"),
+            _ => ("#393b45", "#22232b", "#735ce5", "#ffffff"),
+        };
+        custom = json!({"version":1,"name":format!("{} 副本",THEMES[ui.theme.get()]),"decoration":(["paper","paper","minimal","book"][ui.theme.get()]),
                 "align":if ui.theme.get()<2{"center"}else{"left"},"lineHeight":1.9,"sizes":[2.,1.7,1.41,1.18,1.03,0.94],"weights":[700,700,700,650,550,400],
                 "light":{"text":text,"heading":heading,"accent":accent,"paper":paper},"dark":{}});
-        }
-        ui.export("纸屿主题.json".into(),serde_json::to_vec_pretty(&custom).unwrap())
-    }));
-    drop(popup_menu(choices))
+    }
+    ui.export(
+        "纸屿主题.json".into(),
+        serde_json::to_vec_pretty(&custom).unwrap(),
+    )
 }
 fn import_theme(ui: Ui) {
     ui.task(async move {
@@ -468,19 +449,6 @@ fn import_theme(ui: Ui) {
         Ok(())
     })
 }
-fn choose_font(ui: Ui) {
-    drop(popup_menu(
-        FONTS
-            .into_iter()
-            .map(|(name, family)| {
-                MenuItem::new(name).on_select(move || {
-                    ui.data.with(|m| m.prefs.family = family.into());
-                    ui.set_font(family.is_empty());
-                })
-            })
-            .collect(),
-    ))
-}
 fn import_font(ui: Ui) {
     ui.task(async move {
         let Some(path) = file_dialog()
@@ -501,6 +469,7 @@ fn import_font(ui: Ui) {
             m.prefs.wenkai = false;
             m.prefs.family = name.clone()
         });
+        ui.imported_family.replace(Some(name.clone()));
         ui.font.set(name);
         ui.persist();
         Ok(())
@@ -541,7 +510,7 @@ fn appearance(ui: Ui, nav: Nav) -> View {
             line("排版主题")
                 .element_ref(&nav.targets[1])
                 .child(import_action(move || import_theme(ui)))
-                .child(picker(selected, None, move || choose_theme(ui))),
+                .child(Picker::Theme.trigger(ui, selected)),
         )
         .child(
             line("配色生成器").element_ref(&nav.targets[2]).child(
@@ -565,7 +534,7 @@ fn appearance(ui: Ui, nav: Nav) -> View {
             line("正文字体")
                 .element_ref(&nav.targets[3])
                 .child(import_action(move || import_font(ui)))
-                .child(picker(name, Some(current.clone()), move || choose_font(ui))),
+                .child(Picker::Font.trigger(ui, name)),
         )
         .child(
             line("文字大小")

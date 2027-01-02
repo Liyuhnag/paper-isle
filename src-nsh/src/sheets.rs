@@ -33,7 +33,7 @@ fn entry(ui: Ui, pic: &'static str, title: &str, hint: &str, run: impl Fn() + 's
     .child(label(title, 13., TEXT).flex_1())
     .child(label(hint, 11.5, MUTED))
 }
-fn popup(w: f32) -> View {
+pub(crate) fn popup(w: f32) -> View {
     view()
         .bg(PAPER)
         .w(px(w))
@@ -43,7 +43,7 @@ fn popup(w: f32) -> View {
         .p(px(5.))
         .shadow_xl()
 }
-fn anchor(content: View, x: f32, y: f32, w: f32, h: f32) -> View {
+pub(crate) fn anchor(content: View, x: f32, y: f32, w: f32, h: f32) -> View {
     let bounds = window();
     content
         .absolute()
@@ -722,6 +722,10 @@ pub fn show(ui: Ui) -> Option<View> {
             295.,
             358.,
         ),
+        Sheet::Appearance(kind, right, top) => {
+            crate::preferences::picker::menu(ui, kind, right, top)
+        }
+        Sheet::Extension(panel) => crate::extensions::panel::view_panel(ui, panel),
         Sheet::Editor(x, y) => anchor(actions(ui), x as f32, y as f32, 224., 474.),
         Sheet::Commands(ai) => {
             let kind = if ai { Kind::Ai } else { Kind::Markdown };
@@ -781,6 +785,7 @@ pub fn show(ui: Ui) -> Option<View> {
                 .bottom(px(40.))
         }
         Sheet::Reading => reader::styles(ui),
+        Sheet::Annotation(panel) => reader::notes::popup_view(ui, panel),
     };
     Some(
         view()

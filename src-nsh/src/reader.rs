@@ -1,14 +1,19 @@
+pub mod notes;
+mod preview;
 use crate::{
-    book, files,
+    book,
+    extensions::{CALLOUTS, Callout, panel},
+    files,
     model::{self, Mark, Reading},
     ui::*,
-    workspace::{Mode, Panel, Ui, ask},
+    workspace::{Mode, Panel, Ui},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
+pub use notes::{notes, selection};
 use nsh_base::{
     TextView, TextViewCodeAction, TextViewImageContext, TextViewLinkPressEvent, TextViewRange,
     TextViewSelectionEvent, text_view,
-    text_view::{Block, Document, Image, Inline},
+    text_view::{Block, CustomNode, Document, Image, Inline, MarkdownPlugin, MarkdownPlugins},
 };
 use nsh_core::prelude::*;
 
@@ -74,9 +79,77 @@ pub fn parse(value: &str, plain: bool) -> Document {
                 .collect(),
         )
     } else {
-        TextView::parse(value.to_owned(), None, None)
+        TextView::parse(crate::extensions::reading_source(value), None, None)
     }
 }
+// Keep the icon and localized label together as a short inline prefix.
+// NSH still owns selection, links and wrapping of the actual content.
+struct CalloutTitle {
+    family: String,
+    size: f32,
+}
+impl MarkdownPlugin for CalloutTitle {
+    fn name(&self) -> &str {
+        "paper-callout-title"
+    }
+
+    fn render(&self, node: &CustomNode) -> Option<AnyElement> {
+        if node.name != self.name() {
+            return None;
+        }
+        let c = CALLOUTS.iter().find(|c| c.title == node.text)?;
+        let tint = AdaptiveColor::rgb(c.light, c.dark);
+        Some(
+            row()
+                .align_middle()
+                .gap(px(self.size * 0.32))
+                .pr(px(self.size * 0.5))
+                .child(icon(c.icon, self.size * 0.9, tint))
+                .child(
+                    label(c.title, self.size, tint)
+                        .font_family(self.family.clone())
+                        .font_weight(FontWeight::BOLD),
+                )
+                .into_element(),
+        )
+    }
+}
+
+fn preview_titles(blocks: &mut [Block]) {
+    for block in blocks {
+        match block {
+            Block::Blockquote { children, alert } => {
+                preview_titles(children);
+                if let Some(kind) = alert {
+                    let c = Callout::get(*kind);
+                    for child in children.iter_mut() {
+                        if let Block::Paragraph { content, .. } = child {
+                            let body = std::mem::take(content);
+                            content.push(Inline::Custom(
+                                CustomNode::new("paper-callout-body").with_content(body),
+                            ));
+                        }
+                    }
+                    let title =
+                        Inline::Custom(CustomNode::new("paper-callout-title").with_text(c.title));
+                    if let Some(Block::Paragraph { content, .. }) = children.first_mut() {
+                        content.insert(0, title);
+                    } else {
+                        children.insert(0, Block::paragraph(vec![title]));
+                    }
+                }
+            }
+            Block::List { items, .. } => {
+                for item in items {
+                    preview_titles(&mut item.children);
+                }
+            }
+            Block::Details { children, .. } => preview_titles(children),
+            _ => {}
+        }
+    }
+}
+
 pub fn reading(ui: Ui, plain: bool) -> View {
     if ui.mode.get_untracked() == Mode::Read {
         return book::pages(ui, plain);
@@ -84,15 +157,29 @@ pub fn reading(ui: Ui, plain: bool) -> View {
     // Keep continuous scrolling in the side-by-side live preview.
     let content = computed(move || {
         ui.body.get();
-        ui.data
-            .with(|m| parse(m.doc().map_or("", |d| d.text.as_str()), plain))
+        let mut doc = ui
+            .data
+            .with(|m| parse(m.doc().map_or("", |d| d.text.as_str()), plain));
+        ui.notes.get();
+        preview::annotate(&mut doc, &ui.reading().marks);
+        preview_titles(&mut doc.blocks);
+        doc
     });
+    let pointer = stored(((window().width.0 * 0.6) as u32, 120u32));
     use nsh_base::{TextViewPart as Part, TextViewParts};
     let sz = ui.read_size.get();
     let leading = ui.read_leading.get();
     let family = ui.font.get();
     let para = family.clone();
     let heading = family.clone();
+    provide_context(
+        MarkdownPlugins::new()
+            .with(preview::Lines)
+            .with(CalloutTitle {
+                size: sz,
+                family: family.clone(),
+            }),
+    );
     let theme = ui.read_theme.get();
     let paper = [
         PAPER,
@@ -129,8 +216,8 @@ pub fn reading(ui: Ui, plain: bool) -> View {
                 .letter_spacing(px(sz * 0.025))
         })
         .part(Part::Blockquote, move |v| {
-            v.border_s(px(3.))
-                .border_color(ink.opacity(0.25))
+            v.border_s(px(0.))
+                .border_color(ink.opacity(0.))
                 .ps(px(sz))
                 .text_color(ink.opacity(0.8))
                 .mt(px(sz * 0.3))
@@ -152,6 +239,36 @@ pub fn reading(ui: Ui, plain: bool) -> View {
                 }))
         });
     }
+    for (c, part) in CALLOUTS.iter().zip([
+        Part::AlertNote,
+        Part::AlertTip,
+        Part::AlertImportant,
+        Part::AlertWarning,
+        Part::AlertCaution,
+    ]) {
+        let tint = AdaptiveColor::rgb(c.light, c.dark);
+        parts = parts.part(part, move |v| {
+            v.border(px(0.))
+                .border_s(px(0.))
+                .border_color(tint.opacity(0.))
+                .bg(tint.opacity(0.065))
+                .text_color(ink)
+                .px(px(15.))
+                .py(px(8.))
+                .gap(px(8.))
+                .rounded(px(11.))
+        });
+    }
+    parts = parts
+        .part(Part::AlertIcon, |v| v.hidden())
+        .part(Part::Custom, move |v| v.text_size(px((sz - 1.).max(12.))))
+        .part(Part::Highlight, |v| {
+            v.bg(AdaptiveColor::rgb(0xffdb53, 0xe4b126).opacity(0.36))
+        })
+        .part(Part::FootnoteReference, |v| {
+            v.text_color(PURPLE).font_weight(FontWeight::SEMIBOLD)
+        })
+        .part(Part::Link, |v| v.text_color(PURPLE).underline());
     provide_context(parts);
     let render = text_view()
         .component_ref(&ui.reader)
@@ -162,7 +279,21 @@ pub fn reading(ui: Ui, plain: bool) -> View {
         .render_image(move |image: &InContext<Image, TextViewImageContext>| {
             picture(ui, &image.0.src, &image.0.alt)
         })
-        .on_link_press(move |e: &TextViewLinkPressEvent| ui.follow(e.url.to_string()))
+        .on_link_press(move |e: &TextViewLinkPressEvent| {
+            if let Some(id) = e.url.strip_prefix("#footnote-")
+                && let Some(note) = content.with(|doc| {
+                    doc.footnotes
+                        .iter()
+                        .find(|n| n.label.to_lowercase() == id.to_lowercase())
+                        .cloned()
+                })
+            {
+                let (x, y) = pointer.get();
+                panel::show_note(ui, &note, x, y + 14);
+            } else {
+                ui.follow(e.url.to_string());
+            }
+        })
         .on_selection_change(move |e: &TextViewSelectionEvent| {
             if !e.dragging {
                 ui.selected
@@ -172,19 +303,10 @@ pub fn reading(ui: Ui, plain: bool) -> View {
                         (
                             bounds.origin.x.0 + bounds.size.width.0 / 2.,
                             bounds.origin.y.0,
+                            bounds.origin.y.0 + bounds.size.height.0,
                         )
                     }));
             }
-        })
-        .search_matches(move || {
-            ui.notes.get();
-            let text = content.get().plain_text();
-            ui.reading()
-                .marks
-                .iter()
-                .filter(|m| !m.bookmark)
-                .filter_map(|m| locate(&text, m))
-                .collect::<Vec<_>>()
         });
     view()
         .flex_1()
@@ -204,6 +326,13 @@ pub fn reading(ui: Ui, plain: bool) -> View {
                         view()
                             .max_w(move || px(ui.read_width.get()))
                             .w_full()
+                            // LinkPress contains only a URL. Remember the press in root
+                            // coordinates without claiming the text selection gesture.
+                            .on_touch(move |event: &nsh_core::TouchEvent| {
+                                if let Some(p) = event.points.first() {
+                                    pointer.replace((p.page.x.0 as u32, p.page.y.0 as u32));
+                                }
+                            })
                             .child(render),
                     ),
             ),
@@ -359,49 +488,23 @@ impl Ui {
             .with(|m| change(m.prefs.reading.entry(key).or_default()));
         self.persist_later();
     }
-    pub fn mark(self, bookmark: bool, thought: bool) {
-        let (mut quote, mut start) = self.selected.get();
-        if !bookmark && quote.trim().is_empty() {
-            self.message("请先选中一段文字");
-            return;
-        }
-        let file = self.file.get_untracked();
+    pub fn add_bookmark(self) {
         let page = self.page.get_untracked().0;
-        if bookmark {
-            if page > 0 {
-                quote = format!("第 {page} 页")
+        let position = self.spread.get_untracked();
+        self.add_mark(Mark {
+            quote: if page > 0 {
+                format!("第 {page} 页")
             } else {
-                let position = self.spread.get_untracked();
-                start = position.start;
-                quote = format!(
+                format!(
                     "第 {} 页 · {:.0}%",
                     position.number,
                     position.progress() * 100.
-                );
-            }
-        }
-        self.task(async move {
-            let note = if thought {
-                let Some(text) = ask("写想法", "记录会保存在本机，不修改原文。", "").await?
-                else {
-                    return Ok(());
-                };
-                text
-            } else {
-                String::new()
-            };
-            if file != self.file.get_untracked() {
-                return Err("文稿已切换".into());
-            }
-            self.add_mark(Mark {
-                quote,
-                start,
-                page,
-                offset: 0.,
-                thought: note,
-                bookmark,
-            });
-            Ok(())
+                )
+            },
+            page,
+            start: if page > 0 { 0 } else { position.start },
+            bookmark: true,
+            ..Default::default()
         })
     }
     pub fn add_mark(self, mark: Mark) {
@@ -437,76 +540,6 @@ impl Ui {
             * (self.read_width.get_untracked() / size)) as u32
     }
 }
-pub fn notes(ui: Ui) -> View {
-    view()
-        .flex_1()
-        .p(px(12.))
-        .gap(px(10.))
-        .child(
-            action("导出 Markdown…", move || {
-                let path = ui.volume_path();
-                ui.export(
-                    format!("{}-阅读笔记.md", model::filename(&path)),
-                    ui.reading().export(&path).into_bytes(),
-                )
-            })
-            .bg(WASH),
-        )
-        .child(scroll().flex_1().child(dynamic(move || {
-            ui.notes.get();
-            let marks = ui.reading().marks;
-            let mut list = view().gap(px(10.));
-            if marks.is_empty() {
-                list = list.child(label("选中文字后，可以划线或写下想法。", 13., MUTED))
-            }
-            for (i, m) in marks.into_iter().enumerate() {
-                let mut card = view()
-                    .bg(PAPER)
-                    .p(px(12.))
-                    .rounded(px(9.))
-                    .gap(px(8.))
-                    .child(label(if m.bookmark { "书签" } else { "摘录" }, 11., ACCENT))
-                    .child(label(&m.quote, 14., INK).number_of_lines(5));
-                if !m.thought.is_empty() {
-                    card = card.child(label(&m.thought, 13., MUTED))
-                }
-                let thought = m.thought.clone();
-                list = list.child(
-                    card.child(
-                        row()
-                            .child(action("定位", move || ui.jump(&m)))
-                            .child(action("编辑", move || {
-                                let thought = thought.clone();
-                                let file = ui.file.get_untracked();
-                                ui.task(async move {
-                                    if let Some(value) = ask("编辑想法", "", &thought).await?
-                                        && file == ui.file.get_untracked()
-                                    {
-                                        ui.change_reading(|r| {
-                                            if let Some(m) = r.marks.get_mut(i) {
-                                                m.thought = value
-                                            }
-                                        });
-                                        ui.notes.update(|n| *n += 1);
-                                    }
-                                    Ok(())
-                                })
-                            }))
-                            .child(action("删除", move || {
-                                ui.change_reading(|r| {
-                                    if i < r.marks.len() {
-                                        r.marks.remove(i);
-                                    }
-                                });
-                                ui.notes.update(|n| *n += 1);
-                            })),
-                    ),
-                );
-            }
-            list
-        })))
-}
-
 fn slider(
     caption: &'static str,
     value: impl Fn() -> f32 + 'static,
@@ -522,57 +555,6 @@ fn slider(
             .range_class("bg-[#735ce5] rounded-full")
             .thumb_class("size-3 rounded-full bg-[#6551d7] hover:bg-[#735ce5] focus-visible:ring-2")
             .on_change_end(move |v: &SliderValue| commit(v.start() as f32 / 100.)),
-    )
-}
-pub fn selection(ui: Ui) -> Option<View> {
-    let (x, y) = ui.selection_rect.get()?;
-    if ui.settings.get() || ui.mode.get() != Mode::Read || ui.sheet.get() != Sheet::None {
-        return None;
-    }
-    Some(
-        row()
-            .absolute()
-            .left(px((x - 167.).clamp(8., (window().width.0 - 340.).max(8.))))
-            .top(px((y - 52.).max(57.)))
-            .h(px(42.))
-            .p(px(6.))
-            .bg(PAPER)
-            .border_1()
-            .border_color(EDGE)
-            .rounded(px(11.))
-            .shadow_lg()
-            .child(
-                btn(move || {
-                    ui.mark(false, false);
-                    ui.selection_rect.set(None)
-                })
-                .size(px(29.))
-                .child(icon("Highlighter", 16., PURPLE))
-                .label("划线")
-                .test_id("underline-selection"),
-            )
-            .child(
-                btn(move || {
-                    ui.mark(false, true);
-                    ui.selection_rect.set(None)
-                })
-                .gap(px(5.))
-                .px(px(8.))
-                .h_full()
-                .child(icon("PenLine", 15., ICON))
-                .child(label("写想法", 13., INK)),
-            )
-            .child(tool("Copy", "复制摘录", move || {
-                drop(set_clipboard_text(ui.selected.get().0));
-                ui.selection_rect.set(None)
-            }))
-            .child(
-                tool("Sparkles", "提问", move || {
-                    ui.ask_agent();
-                    ui.selection_rect.set(None)
-                })
-                .w(px(30.)),
-            ),
     )
 }
 pub fn note_tools(ui: Ui) -> View {
@@ -633,7 +615,7 @@ pub fn note_tools(ui: Ui) -> View {
                         });
                         ui.notes.update(|v| *v += 1)
                     } else {
-                        ui.mark(true, false)
+                        ui.add_bookmark()
                     }
                 },
             )

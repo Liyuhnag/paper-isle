@@ -40,10 +40,13 @@ pub enum Sheet {
     Layout,
     Create(bool, String),
     Reading,
+    Annotation(crate::reader::notes::Popup),
     Picture(String),
     Reference(String),
     Commands(bool),
     Editor(u32, u32),
+    Extension(crate::extensions::panel::Panel),
+    Appearance(crate::preferences::picker::Picker, f32, f32),
     Suggest(u32, u32, crate::shortcuts::Kind, String, u32),
 }
 
@@ -1476,29 +1479,48 @@ fn status(ui: Ui) -> View {
         )
 }
 impl Ui {
+    pub async fn wenkai(self) -> Result<String, String> {
+        if let Some(family) = self.wenkai_family.get() {
+            return Ok(family);
+        }
+        let registered =
+            register_font(include_bytes!("../fonts/LXGWWenKai-Regular.woff2").to_vec()).await?;
+        let family = format!("LXGW WenKai, {registered}");
+        self.wenkai_family.replace(Some(family.clone()));
+        Ok(family)
+    }
+
+    pub async fn imported_font(self) -> Result<String, String> {
+        if let Some(family) = self.imported_family.get() {
+            return Ok(family);
+        }
+        let bytes =
+            std::fs::read(crate::app_dir().join("imported.font")).map_err(crate::files::error)?;
+        let family = register_font(bytes).await?;
+        self.imported_family.replace(Some(family.clone()));
+        Ok(family)
+    }
+
     pub fn set_font(self, wenkai: bool) {
-        self.data.with(|m| m.prefs.wenkai = wenkai);
+        let requested = self.data.with(|m| {
+            m.prefs.wenkai = wenkai;
+            m.prefs.family.clone()
+        });
         self.task(async move {
             let family = if wenkai {
-                register_font(include_bytes!("../fonts/LXGWWenKai-Regular.woff2").to_vec()).await?
+                self.wenkai().await?
             } else {
-                let name = self.data.with(|m| m.prefs.family.clone());
-                match name.as_str() {
+                match requested.as_str() {
                     "" => "PingFang SC".to_string(),
-                    "Songti SC" | "Kaiti SC" | "PingFang SC" => name,
-                    _ => {
-                        let bytes = std::fs::read(crate::app_dir().join("imported.font"))
-                            .map_err(crate::files::error)?;
-                        register_font(bytes).await?
-                    }
+                    "Songti SC" | "Kaiti SC" | "PingFang SC" => requested.clone(),
+                    _ => self.imported_font().await?,
                 }
             };
-            if self.data.with(|m| m.prefs.wenkai) == wenkai {
-                self.font.set(if wenkai {
-                    format!("LXGW WenKai, {family}")
-                } else {
-                    family
-                });
+            if self
+                .data
+                .with(|m| m.prefs.wenkai == wenkai && m.prefs.family == requested)
+            {
+                self.font.set(family);
                 self.persist_later();
             }
             Ok(())
@@ -1529,22 +1551,7 @@ pub fn right_panel(ui: Ui) -> View {
                     ui.prefs_version.get();
                     assistant::panel(ui)
                 }
-                Panel::Notes => view()
-                    .size_full()
-                    .child(
-                        row()
-                            .h(px(57.))
-                            .px(px(16.))
-                            .border_b_1()
-                            .border_color(EDGE)
-                            .child(
-                                label("阅读笔记", 15., INK)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .flex_1(),
-                            )
-                            .child(tool("X", "收起笔记", move || ui.panel.set(Panel::None))),
-                    )
-                    .child(reader::notes(ui)),
+                Panel::Notes => reader::notes(ui),
                 _ => view(),
             }
         }))

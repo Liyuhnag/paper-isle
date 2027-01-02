@@ -13,6 +13,7 @@ static DIR: OnceLock<PathBuf> = OnceLock::new();
 static OUTCOME: OnceLock<Result<(), String>> = OnceLock::new();
 
 unsafe extern "C" {
+    fn paper_callouts_aligned() -> bool;
     fn paper_fill(text: &NSString) -> bool;
     fn paper_click(id: &NSString) -> bool;
     fn paper_park_mouse();
@@ -193,6 +194,64 @@ async fn fill(id: &'static str, text: &'static str) -> Result<(), String> {
     timer(Duration::from_millis(130)).await;
     Ok(())
 }
+async fn appearance_picker(ui: Ui) -> Result<(), String> {
+    use crate::{preferences::picker::Picker, ui::Sheet};
+    ui.message("");
+    wait(ui, "bundled font is registered", || {
+        ui.font.get().contains("WenKai")
+    })
+    .await?;
+    let open = |picker| matches!(ui.sheet.get(), Sheet::Appearance(kind, ..) if kind == picker);
+    click("font-picker").await?;
+    wait(ui, "font samples", || open(Picker::Font)).await?;
+    inspect("font-menu").await?;
+    click("font-option-2").await?;
+    wait(ui, "Songti selected", || {
+        ui.font.get() == "Songti SC" && ui.sheet.get() == Sheet::None
+    })
+    .await?;
+    inspect("font-songti").await?;
+    click("font-picker").await?;
+    wait(ui, "change font by keyboard", || open(Picker::Font)).await?;
+    press_key("\u{f701}", 125, false).await?;
+    timer(Duration::from_millis(80)).await;
+    press_key("\r", 36, false).await?;
+    wait(ui, "Kaiti selected", || {
+        ui.font.get() == "Kaiti SC" && ui.sheet.get() == Sheet::None
+    })
+    .await?;
+    click("font-picker").await?;
+    wait(ui, "escape from font picker", || open(Picker::Font)).await?;
+    press_key("\u{1b}", 53, false).await?;
+    wait(ui, "escape keeps settings", || {
+        ui.settings.get() && ui.sheet.get() == Sheet::None && ui.font.get() == "Kaiti SC"
+    })
+    .await?;
+    ui.change_dark(true);
+    click("font-picker").await?;
+    inspect("font-menu-dark").await?;
+    click("font-option-0").await?;
+    wait(ui, "return to WenKai", || {
+        ui.font.get().contains("WenKai") && ui.sheet.get() == Sheet::None
+    })
+    .await?;
+    ui.change_dark(false);
+    click("theme-picker").await?;
+    wait(ui, "theme samples", || open(Picker::Theme)).await?;
+    inspect("theme-menu").await?;
+    click("theme-option-3").await?;
+    wait(ui, "book theme", || {
+        ui.theme.get() == 3 && ui.sheet.get() == Sheet::None
+    })
+    .await?;
+    click("theme-picker").await?;
+    click("theme-option-0").await?;
+    wait(ui, "restore theme", || {
+        ui.theme.get() == 0 && ui.sheet.get() == Sheet::None
+    })
+    .await
+}
+
 async fn settings_screens(ui: Ui) -> Result<(), String> {
     use crate::{preferences::Layout, shortcuts::Kind};
     for (id, n, name) in [
@@ -242,6 +301,9 @@ async fn settings_screens(ui: Ui) -> Result<(), String> {
             .any(|c| c.name == "对照翻译")
     })
     .await?;
+    // The expanded Markdown catalog now extends past the bottom of the
+    // default fixture. Keep the switch visible for an actual pointer click.
+    resize(1280., 940.).await?;
     click("settings-5").await?;
     fill("trigger-0", "＠").await?;
     wait(ui, "swapped trigger keys", || {
@@ -272,6 +334,7 @@ async fn settings_screens(ui: Ui) -> Result<(), String> {
         ui.data.with(|m| m.prefs.commands.instant[0])
     })
     .await?;
+    resize(1280., 800.).await?;
     fill("settings-search", "tupiancc").await?;
     press_key("\r", 36, false).await?;
     wait(ui, "find image settings by pinyin", || {
@@ -438,6 +501,240 @@ async fn inline_code(ui: Ui) -> Result<(), String> {
     }
     Ok(())
 }
+async fn callout_typography(ui: Ui) -> Result<(), String> {
+    let previous_font = ui.font.get();
+    let previous_size = ui.size.get();
+    let sample = "# 春夜散步\n\n月亮升起来的时候，我们刚好走过第三座桥。\n\n\
+        > [!NOTE]\n> 桥下有一小段石阶，天黑前记得带上手电。\n\n\
+        > [!TIP]\n> 沿着河岸往西走，能看到最后一班渡船。\n\n\
+        > [!IMPORTANT]\n> 回程要走北桥，南桥正在修缮。\n\n\
+        > [!WARNING]\n> 雨后石阶容易打滑，记得穿防滑的鞋。\n\n\
+        > [!CAUTION]\n> 涨潮时，别走到护栏外的水边。";
+    ui.with_editor(|e| e.set_value(sample.into()));
+    wait(ui, "callout typography", || ui.with_text(|s| s == sample)).await?;
+    ui.size.set(16.);
+    inspect("callout-wenkai").await?;
+    ui.font.set("PingFang SC".to_string());
+    for size in [12., 24., 16.] {
+        ui.size.set(size);
+        inspect(&format!("callout-{size}")).await?;
+        // SAFETY: only query the test window's laid-out TextKit glyphs.
+        if !run_on_main_thread(|| unsafe { paper_callouts_aligned() })
+            .await
+            .map_err(|e| e.to_string())?
+        {
+            return Err(format!("提示块与正文字体或基线不一致，字号 {size}"));
+        }
+    }
+    ui.change_dark(true);
+    inspect("callout-dark").await?;
+    ui.change_dark(false);
+    ui.toggle_split();
+    inspect("callout-split").await?;
+    ui.toggle_read();
+    inspect("callout-book").await?;
+    ui.toggle_read();
+    ui.toggle_split();
+    ui.font.set(previous_font);
+    ui.size.set(previous_size);
+    Ok(())
+}
+
+async fn writing(ui: Ui) -> Result<(), String> {
+    use crate::{extensions::panel::Panel, shortcuts::Kind, ui::Sheet};
+    if std::env::var_os("PAPER_ISLE_WRITING_ONLY").is_some()
+        || std::env::var_os("PAPER_ISLE_APPEARANCE_ONLY").is_some()
+    {
+        callout_typography(ui).await?;
+    }
+    let raw = include_str!("../examples/writing.md");
+    ui.with_editor(|e| e.set_value(raw.into()));
+    wait(ui, "writing fixture", || {
+        ui.edit().is_some_and(|a| a.value() == raw)
+    })
+    .await?;
+    let format =
+        async |line: u32, start: u32, end: u32, token: &str, name: &str| -> Result<(), String> {
+            ui.with_editor(|a| {
+                a.set_selections(vec![EditorSelection::new(
+                    EditorPosition::new(line, start),
+                    EditorPosition::new(line, end),
+                )])
+            });
+            wait(ui, "format selection", || {
+                ui.edit().is_some_and(|a| a.selected_text() == token)
+            })
+            .await?;
+            let cmd = ui
+                .commands(Kind::Markdown, name)
+                .into_iter()
+                .find(|c| c.name == name)
+                .ok_or_else(|| format!("找不到命令 {name}"))?;
+            crate::editor::apply_command(ui, &cmd, None);
+            Ok(())
+        };
+    format(2, 0, 4, "月色真美", "高亮").await?;
+    wait(ui, "highlight source", || {
+        ui.with_text(|s| s.contains("==月色真美=="))
+    })
+    .await?;
+    format(2, 2, 6, "月色真美", "插入脚注").await?;
+    wait(ui, "footnote input opens", || {
+        matches!(ui.sheet.get(), Sheet::Extension(Panel::Note(..)))
+    })
+    .await?;
+    fill(
+        "note-body",
+        "**初稿**写于春天。\n\n参见[札记](book.md) 和 `日历`。",
+    )
+    .await?;
+    inspect("writing-input").await?;
+    click("note-save").await?;
+    wait(ui, "reference and definition", || {
+        ui.with_text(|s| {
+            s.contains("==月色真美==[^1]。")
+                && s.contains("[^1]: **初稿**")
+                && s.contains("\n    参见")
+        })
+    })
+    .await?;
+    ui.command(EditorCommand::Undo);
+    wait(ui, "one undo for both note edits", || {
+        ui.with_text(|s| !s.contains("[^1]") && s.contains("==月色真美=="))
+    })
+    .await?;
+    ui.command(EditorCommand::Redo);
+    wait(ui, "redo footnote", || {
+        ui.with_text(|s| s.contains("[^1]: **初稿**"))
+    })
+    .await?;
+    format(4, 0, 4, "记下这一", "提示块").await?;
+    click("callout-TIP").await?;
+    wait(ui, "insert callout", || {
+        ui.with_text(|s| s.contains("> [!TIP]\n> 记下这一刻"))
+    })
+    .await?;
+    inspect("writing-editor").await?;
+    click("writing-title").await?;
+    inspect("writing-kind").await?;
+    wait(ui, "click callout header", || {
+        matches!(ui.sheet.get(), Sheet::Extension(Panel::Callout(_, Some(_))))
+    })
+    .await?;
+    click("callout-IMPORTANT").await?;
+    wait(ui, "change callout type", || {
+        ui.with_text(|s| s.contains("> [!IMPORTANT]\n> 记下这一刻"))
+    })
+    .await?;
+    click("writing-reference").await?;
+    fill(
+        "note-body",
+        "**初稿**写于春天。\n\n参见[日记](book.md) 和 `日历`。",
+    )
+    .await?;
+    click("note-save").await?;
+    wait(ui, "edit note in place", || {
+        ui.with_text(|s| s.contains("[日记]"))
+    })
+    .await?;
+    let expected = ui.with_text(str::to_owned);
+    ui.source.set(true);
+    inspect("writing-source").await?;
+    ui.source.set(false);
+    ui.toggle_split();
+    wait(ui, "split rendered", || ui.reader.node().is_some()).await?;
+    inspect("writing-split").await?;
+    ui.change_dark(true);
+    inspect("writing-split-dark").await?;
+    ui.change_dark(false);
+    click("writing-preview-note").await?;
+    wait(ui, "preview footnote in place", || {
+        matches!(ui.sheet.get(), Sheet::Extension(Panel::Read(..)))
+    })
+    .await?;
+    inspect("writing-preview-note").await?;
+    click("note-close").await?;
+    ui.toggle_read();
+    wait(ui, "read draft", || {
+        ui.spread.get().number == 1 && ui.book.node().is_some()
+    })
+    .await?;
+    inspect("writing-book").await?;
+    ui.change_dark(true);
+    inspect("writing-book-dark").await?;
+    ui.change_dark(false);
+    timer(Duration::from_millis(200)).await;
+    let before = ui.spread.get();
+    click("writing-book-note").await?;
+    wait(ui, "read footnote in place", || {
+        matches!(ui.sheet.get(), Sheet::Extension(Panel::Read(..)))
+    })
+    .await?;
+    inspect("writing-book-note").await?;
+    click("note-close").await?;
+    if ui.spread.get() != before {
+        return Err("查看脚注改变了阅读位置".into());
+    }
+    ui.toggle_read();
+    ui.toggle_split();
+    wait(ui, "view round trip", || {
+        ui.edit().is_some_and(|a| a.value() == expected)
+    })
+    .await?;
+    ui.change_dark(true);
+    inspect("writing-dark").await?;
+    ui.change_dark(false);
+    if !ui.save() {
+        return Err(ui.status.get());
+    }
+    let saved = fs::read_to_string(root().join("README.md")).map_err(|e| e.to_string())?;
+    if saved != format!("\u{feff}{}", expected.replace('\n', "\r\n")) {
+        return Err("保存扩展语法时改写了标记或换行符".into());
+    }
+
+    // Deleting the last reference must leave the author’s note intact.
+    ui.with_editor(|api| {
+        api.focus();
+        api.set_selections(vec![EditorSelection::caret(EditorPosition::new(2, 12))]);
+    });
+    wait(ui, "caret after reference", || ui.cursor.get() == (3, 13)).await?;
+    press_key("\u{7f}", 51, false).await?;
+    let orphan = expected.replacen("[^1]", "", 1);
+    wait(ui, "delete reference only", || {
+        ui.with_text(|s| s == orphan)
+    })
+    .await?;
+    inspect("writing-unreferenced").await?;
+    click("writing-title").await?;
+    click("callout-remove").await?;
+    wait(ui, "restore plain text", || {
+        ui.with_text(|s| s.contains("\n\n记下这一刻") && !s.contains("[!IMPORTANT]"))
+    })
+    .await?;
+    ui.with_editor(|a| a.set_value(String::new()));
+    wait(ui, "slash fixture", || {
+        ui.edit().is_some_and(|a| a.value().is_empty())
+    })
+    .await?;
+    ui.with_editor(|a| a.focus());
+    press_key("/", 44, false).await?;
+    press_key("g", 5, false).await?;
+    press_key("l", 37, false).await?;
+    wait(
+        ui,
+        "pinyin highlight command",
+        || matches!(ui.sheet.get(),Sheet::Suggest(_,_,_,ref q,_) if q=="gl"),
+    )
+    .await?;
+    press_key("\r", 36, false).await?;
+    wait(ui, "slash highlight placeholder", || {
+        ui.edit()
+            .is_some_and(|a| a.value() == "==文字==" && a.selected_text() == "文字")
+    })
+    .await?;
+    Ok(())
+}
+
 async fn resize(width: f64, height: f64) -> Result<(), String> {
     // SAFETY: NSApp is the isolated smoke process and runs on its main thread.
     run_on_main_thread(move || unsafe { paper_resize_fixture(width, height) })
@@ -446,6 +743,193 @@ async fn resize(width: f64, height: f64) -> Result<(), String> {
     timer(Duration::from_millis(190)).await;
     Ok(())
 }
+async fn select_excerpt(ui: Ui, token: &'static str) -> Result<(), String> {
+    // SAFETY: select only matching characters in the mounted test window.
+    let selected =
+        run_on_main_thread(move || unsafe { paper_select_excerpt(&NSString::from_str(token)) })
+            .await
+            .map_err(|e| e.to_string())?;
+    if !selected {
+        return Err(format!("未能选中摘录 {token}"));
+    }
+    wait(ui, "selection toolbar", || {
+        ui.selected.get().0 == token && ui.selection_rect.get().is_some()
+    })
+    .await
+}
+
+async fn reading_notes(ui: Ui) -> Result<(), String> {
+    use crate::{model::MarkStyle::*, ui::Sheet, workspace::Panel};
+    let raw = "# 春夜散步\n\n月亮升起来的时候，我们刚好走过第三座桥。风停了，水里的月亮才圆了。\n\n河岸的路灯一盏一盏亮起来。沿着石阶往下走，能听见最后一班渡船离岸的声音。\n\n我们在路口分开。回到家，口袋里多了一片落花。\n\n## 第二天\n\n早晨推开窗，街道被夜雨洗得很干净。巷口卖花的人已经出摊，竹篮里码着一小束一小束的栀子花。";
+    let source_path = root().join("README.md");
+    let disk = fs::read(&source_path).map_err(|e| e.to_string())?;
+    ui.with_editor(|a| a.set_value(raw.into()));
+    wait(ui, "reading fixture", || ui.with_text(|s| s == raw)).await?;
+    ui.toggle_read();
+    wait(ui, "note pages", || ui.spread.get().number == 1).await?;
+    click("reading-notes").await?;
+    wait(ui, "note sidebar", || ui.panel.get() == Panel::Notes).await?;
+    ui.message("");
+    inspect("notes-empty").await?;
+    let first = "风停了，水里的月亮才圆了。";
+    let second = "沿着石阶往下走，能听见最后一班渡船离岸的声音。";
+    let third = "回到家，口袋里多了一片落花。";
+    select_excerpt(ui, first).await?;
+    inspect("selection").await?;
+    click("highlight-selection").await?;
+    wait(ui, "highlight", || {
+        ui.reading()
+            .marks
+            .first()
+            .is_some_and(|m| m.appearance() == Highlight)
+    })
+    .await?;
+    select_excerpt(ui, second).await?;
+    click("underline-selection").await?;
+    wait(ui, "underline", || {
+        ui.reading()
+            .marks
+            .get(1)
+            .is_some_and(|m| m.appearance() == Underline)
+    })
+    .await?;
+    select_excerpt(ui, third).await?;
+    click("wave-selection").await?;
+    wait(ui, "wave", || {
+        ui.reading()
+            .marks
+            .get(2)
+            .is_some_and(|m| m.appearance() == Wave)
+    })
+    .await?;
+    select_excerpt(ui, first).await?;
+    click("thought-selection").await?;
+    fill(
+        "thought-text",
+        "这里的停顿很好。下次写景时，试着从水里的倒影写起。",
+    )
+    .await?;
+    inspect("thought-editor").await?;
+    click("thought-save").await?;
+    wait(ui, "add a thought to an existing highlight", || {
+        ui.reading().marks.len() == 3 && !ui.reading().marks[0].thought.is_empty()
+    })
+    .await?;
+    click("reading-bookmark").await?;
+    wait(ui, "bookmark with excerpts", || {
+        ui.reading().marks.len() == 4
+    })
+    .await?;
+    ui.message("");
+    inspect("notes").await?;
+    click("note-more-0").await?;
+    inspect("note-actions").await?;
+    click("wave-note").await?;
+    wait(ui, "change style, preserve thought", || {
+        let reading = ui.reading();
+        reading.marks.len() == 4
+            && reading.marks[0].appearance() == Wave
+            && !reading.marks[0].thought.is_empty()
+    })
+    .await?;
+    select_excerpt(ui, first).await?;
+    click("highlight-selection").await?;
+    wait(ui, "reuse selection", || {
+        ui.reading().marks[0].appearance() == Highlight && ui.reading().marks.len() == 4
+    })
+    .await?;
+    click("notes-thoughts").await?;
+    inspect("notes-thoughts").await?;
+    click("note-more-0").await?;
+    click("note-edit").await?;
+    fill("thought-text", "从倒影写起，比直接写月亮更有画面。").await?;
+    click("thought-save").await?;
+    wait(ui, "edit thought", || {
+        ui.reading().marks[0].thought.starts_with("从倒影")
+    })
+    .await?;
+    click("note-jump-0").await?;
+    wait(ui, "locate excerpt", || {
+        ui.spread.get().anchor == ui.reading().marks[0].start
+    })
+    .await?;
+    click("notes-all").await?;
+    ui.change_dark(true);
+    inspect("notes-dark").await?;
+    ui.change_dark(false);
+    let key = ui.reading_key();
+    let prefs: model::Preferences = model::read(&dir().join("native.json"));
+    if prefs.reading.get(&key).map(|r| &r.marks) != Some(&ui.reading().marks) {
+        return Err("摘录保存后重新读取不一致".into());
+    }
+    click("notes-bookmarks").await?;
+    click("note-more-3").await?;
+    click("note-delete").await?;
+    click("delete-note-cancel").await?;
+    if ui.reading().marks.len() != 4 {
+        return Err("取消删除时丢失书签".into());
+    }
+    click("note-more-3").await?;
+    click("note-delete").await?;
+    click("delete-note-confirm").await?;
+    wait(ui, "delete filtered bookmark only", || {
+        ui.reading().marks.len() == 3 && !ui.reading().marks.iter().any(|m| m.bookmark)
+    })
+    .await?;
+    click("notes-all").await?;
+    click("notes-close").await?;
+    ui.toggle_read();
+    wait(ui, "unchanged draft", || {
+        ui.edit().is_some_and(|a| a.value() == raw)
+    })
+    .await?;
+    if fs::read(&source_path).map_err(|e| e.to_string())? != disk {
+        return Err("标记改变了原稿".into());
+    }
+    ui.toggle_split();
+    ui.message("");
+    inspect("marks-split").await?;
+    ui.toggle_split();
+    ui.toggle_read();
+    wait(ui, "reopen annotated draft", || {
+        ui.spread.get().number == 1 && ui.reading().marks.len() == 3
+    })
+    .await?;
+    inspect("marks-reopen").await?;
+    ui.toggle_read();
+    let id = ui.data.with(|m| m.library().unwrap().id.clone());
+    ui.select(&id, Some("阅读.PDF"));
+    wait(ui, "notes PDF", || ui.page.get() == (1, 2)).await?;
+    inspect("notes-pdf-before").await?;
+    for (i, (word, button)) in [
+        ("Reading", "highlight-selection"),
+        ("Paper Isle", "underline-selection"),
+        ("offline selection", "wave-selection"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        select_excerpt(ui, word).await?;
+        if i == 0 {
+            inspect("pdf-selection").await?;
+        }
+        click(button).await?;
+        wait(ui, "PDF mark", || ui.reading().marks.len() == i + 1).await?;
+    }
+    ui.message("");
+    click("reading-notes").await?;
+    inspect("notes-pdf").await?;
+    ui.pdf.command("next", serde_json::Value::Null);
+    wait(ui, "other PDF page", || ui.page.get().0 == 2).await?;
+    click("note-jump-1").await?;
+    wait(ui, "back to annotated PDF", || ui.page.get().0 == 1).await?;
+    inspect("notes-pdf-return").await?;
+    if ui.sheet.get() != Sheet::None {
+        return Err("笔记菜单未关闭".into());
+    }
+    Ok(())
+}
+
 async fn book_pages(ui: Ui) -> Result<(), String> {
     use crate::workspace::{Mode, Panel};
     const CHAPTER: &str = include_str!("../examples/chapter.md");
@@ -484,21 +968,18 @@ async fn book_pages(ui: Ui) -> Result<(), String> {
         "一张普通地图能够告诉我们街道通往何处",
         "能够看清对面橱窗里的书名",
     ] {
-        // SAFETY: only the currently displayed test spread can be selected.
-        let selected =
-            run_on_main_thread(move || unsafe { paper_select_excerpt(&NSString::from_str(token)) })
-                .await
-                .map_err(|e| e.to_string())?;
-        if !selected {
-            return Err(format!("未能选中书页摘录 {token}"));
-        }
-        wait(ui, "native range", || ui.selected.get().0 == token).await?;
+        select_excerpt(ui, token).await?;
         let count = ui.reading().marks.len();
+        let command = [
+            "underline-selection",
+            "highlight-selection",
+            "wave-selection",
+            "underline-selection",
+        ][count];
         if count == 0 {
-            click("underline-selection").await?;
-        } else {
-            ui.mark(false, false);
+            inspect("book-selection").await?;
         }
+        click(command).await?;
         wait(ui, "persist underline", || ui.reading().marks.len() > count).await?;
     }
     ui.selection_rect.set(None);
@@ -831,11 +1312,35 @@ async fn steps(ui: Ui) -> Result<(), String> {
         return shelf_steps(ui).await;
     }
     ui.open(Some(root()));
+    if std::env::var_os("PAPER_ISLE_APPEARANCE_ONLY").is_some() {
+        wait(ui, "editor", || ui.edit().is_some()).await?;
+        ui.open_preferences(0);
+        inspect("settings").await?;
+        appearance_picker(ui).await?;
+        resize(850., 540.).await?;
+        click("settings-3").await?;
+        timer(Duration::from_millis(220)).await;
+        click("font-picker").await?;
+        inspect("font-menu-small").await?;
+        click("font-option-0").await?;
+        ui.leave_preferences();
+        resize(1280., 800.).await?;
+        return writing(ui).await;
+    }
+    if std::env::var_os("PAPER_ISLE_NOTES_ONLY").is_some() {
+        wait(ui, "editor", || ui.edit().is_some()).await?;
+        return reading_notes(ui).await;
+    }
     if std::env::var_os("PAPER_ISLE_BOOK_ONLY").is_some() {
         wait(ui, "editor", || ui.edit().is_some()).await?;
         return book_pages(ui).await;
     }
+    if std::env::var_os("PAPER_ISLE_WRITING_ONLY").is_some() {
+        wait(ui, "editor", || ui.edit().is_some()).await?;
+        return writing(ui).await;
+    }
     inline_code(ui).await?;
+    writing(ui).await?;
     ui.with_editor(|api| api.set_value(include_str!("../examples/sample.md").into()));
     wait(ui, "NSH editor", || {
         ui.edit().is_some_and(|e| e.value().contains("桌面测试"))
@@ -862,6 +1367,7 @@ async fn steps(ui: Ui) -> Result<(), String> {
     ui.change_dark(false);
     ui.open_preferences(0);
     inspect("settings").await?;
+    appearance_picker(ui).await?;
     settings_screens(ui).await?;
     let starter = ui.edit().unwrap().value();
     ui.with_editor(|a| a.set_value(include_str!("../examples/letter.md").into()));
@@ -909,7 +1415,7 @@ async fn steps(ui: Ui) -> Result<(), String> {
     .await?;
     inspect("book-image").await?;
     ui.selected.replace(("原生编辑".into(), 6));
-    ui.mark(false, false);
+    ui.mark_excerpt(model::MarkStyle::Underline);
     wait(ui, "annotation", || ui.reading().marks.len() == 1).await?;
     ui.toggle_read();
     wait(ui, "undo retained", || {
@@ -1046,7 +1552,7 @@ async fn steps(ui: Ui) -> Result<(), String> {
     inspect("pdf").await?;
     ui.pdf.command("next", serde_json::Value::Null);
     wait(ui, "PDF page", || ui.page.get() == (2, 2)).await?;
-    ui.mark(true, false);
+    ui.add_bookmark();
     wait(ui, "PDF bookmark", || ui.reading().marks.len() == 1).await?;
     ui.select(&id, Some("文档.txt"));
     wait(ui, "plain text", || {

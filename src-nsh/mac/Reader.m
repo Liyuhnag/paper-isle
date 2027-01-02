@@ -1,9 +1,12 @@
 #import <AppKit/AppKit.h>
 #import <PDFKit/PDFKit.h>
+#import <QuartzCore/QuartzCore.h>
+#import "ReadingMarks.h"
 
 // NSH owns the view and its callback for exactly the lifetime of the component.
 // PDFKit sees checked document bytes, never a file URL or a project directory.
-typedef void (*Report)(void *, NSUInteger, NSUInteger, NSString *, NSString *, NSUInteger);
+typedef void (*Report)(void *, NSUInteger, NSUInteger, NSString *, NSString *, NSUInteger, double, double,
+                       double);
 
 @interface PaperLinks : NSObject <PDFViewDelegate>
 @end
@@ -15,11 +18,39 @@ typedef void (*Report)(void *, NSUInteger, NSUInteger, NSString *, NSString *, N
 }
 @end
 
-@interface PaperReader : PDFView
+// PDFKit owns the overlay's transform (including zoom and page rotation).
+// No annotations are added to the PDFDocument, even temporarily.
+@interface PaperPageMarks : NSView
+@property(nonatomic, weak) PDFView *reader;
+@property(nonatomic, weak) PDFPage *page;
+@property(nonatomic, copy) NSArray<NSArray *> *lines;
+@end
+@implementation PaperPageMarks
+- (BOOL)isFlipped {
+    return YES;
+}
+- (NSView *)hitTest:(NSPoint)point {
+    return nil;
+}
+- (void)drawRect:(NSRect)dirty {
+    if (!self.reader || !self.page)
+        return;
+    for (NSArray *line in self.lines) {
+        NSRect pageRect = [line[0] rectValue];
+        NSRect inReader = [self.reader convertRect:pageRect fromPage:self.page];
+        NSRect rect = [self convertRect:inReader fromView:self.reader];
+        if (NSIntersectsRect(dirty, rect))
+            paperDrawMark(line[1], rect, NO);
+    }
+}
+@end
+
+@interface PaperReader : PDFView <PDFPageOverlayViewProvider>
 @property (nonatomic, strong) PaperLinks *links;
 @property (nonatomic) Report report;
 @property (nonatomic) void *context;
 @property (nonatomic) NSArray<NSDictionary *> *marks;
+@property(nonatomic, strong) NSMapTable<PDFPage *, PaperPageMarks *> *overlays;
 @end
 
 @implementation PaperReader
@@ -30,8 +61,15 @@ typedef void (*Report)(void *, NSUInteger, NSUInteger, NSString *, NSString *, N
     PDFSelection *selection = self.currentSelection;
     NSUInteger start =
         [selection numberOfTextRangesOnPage:page] > 0 ? [selection rangeAtIndex:0 onPage:page].location : 0;
+    NSRect bounds = NSZeroRect;
+    if (selection.string.length && [selection.pages containsObject:page]) {
+        NSRect area = [self convertRect:[selection boundsForPage:page] fromPage:page];
+        area = NSIntersectionRect(area, self.bounds);
+        if (!NSIsEmptyRect(area))
+            bounds = paperSelectionRect(self, area);
+    }
     _report(_context, [self.document indexForPage:page] + 1, self.document.pageCount, page.string ?: @"",
-            selection.string ?: @"", start);
+            selection.string ?: @"", start, NSMidX(bounds), NSMinY(bounds), NSMaxY(bounds));
 }
 - (void)pageChanged:(NSNotification *)note {
     [self reportPage];
@@ -40,14 +78,28 @@ typedef void (*Report)(void *, NSUInteger, NSUInteger, NSString *, NSString *, N
 - (void)selectionChanged:(NSNotification *)note {
     [self reportPage];
 }
+- (NSView *)pdfView:(PDFView *)view overlayViewForPage:(PDFPage *)page {
+    PaperPageMarks *overlay = [PaperPageMarks new];
+    overlay.reader = view;
+    // Dark PDF glyphs stay legible under translucent yellow.
+    overlay.wantsLayer = YES;
+    overlay.layer.compositingFilter = @"multiplyBlendMode";
+    overlay.page = page;
+    [self.overlays setObject:overlay forKey:page];
+    [self updateOverlay:overlay page:page];
+    return overlay;
+}
 - (void)applyMarks {
-    PDFPage *page = self.currentPage;
-    if (!page)
+    for (PDFPage *page in self.overlays)
+        [self updateOverlay:[self.overlays objectForKey:page] page:page];
+}
+- (void)updateOverlay:(PaperPageMarks *)overlay page:(PDFPage *)page {
+    if (!overlay || !page)
         return;
     NSUInteger index = [self.document indexForPage:page] + 1;
-    NSMutableArray *highlights = [NSMutableArray array];
+    NSMutableArray *lines = [NSMutableArray array];
     for (NSDictionary *m in _marks) {
-        if ([m[@"page"] unsignedIntegerValue] != index || [m[@"bookmark"] boolValue])
+        if ([m[@"page"] unsignedIntegerValue] != index)
             continue;
         NSString *s = page.string, *quote = m[@"quote"];
         if (!s.length || !quote.length)
@@ -56,16 +108,20 @@ typedef void (*Report)(void *, NSUInteger, NSUInteger, NSString *, NSString *, N
         if (range.location > s.length || range.length > s.length - range.location ||
             ![[s substringWithRange:range] isEqualToString:quote]) {
             range = [s rangeOfString:quote];
-            if (range.location == NSNotFound)
+            // An ambiguous quote must stay unmarked if the PDF changed.
+            if (range.location == NSNotFound ||
+                [s rangeOfString:quote options:NSBackwardsSearch].location != range.location)
                 continue;
         }
         PDFSelection *match = [page selectionForRange:range];
-        if (match) {
-            match.color = [NSColor.systemYellowColor colorWithAlphaComponent:0.48];
-            [highlights addObject:match];
+        for (PDFSelection *line in match.selectionsByLine) {
+            NSRect rect = [line boundsForPage:page];
+            if (!NSIsEmptyRect(rect))
+                [lines addObject:@[ [NSValue valueWithRect:rect], m[@"style"] ]];
         }
     }
-    self.highlightedSelections = highlights;
+    overlay.lines = lines;
+    overlay.needsDisplay = YES;
 }
 - (void)performAction:(PDFAction *)action {
     if ([action isKindOfClass:PDFActionGoTo.class])
@@ -81,6 +137,8 @@ NSView *paper_reader_create(void *context, Report report) NS_RETURNS_RETAINED {
     view.report = report;
     view.links = [PaperLinks new];
     view.delegate = view.links;
+    view.overlays = [NSMapTable weakToWeakObjectsMapTable];
+    view.pageOverlayViewProvider = view;
     view.displayMode = kPDFDisplaySinglePage;
     view.autoScales = YES;
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
@@ -99,6 +157,7 @@ void paper_reader_detach(PaperReader *view) {
     [NSNotificationCenter.defaultCenter removeObserver:view];
     view.report = NULL;
     view.context = NULL;
+    view.pageOverlayViewProvider = nil;
     view.delegate = nil;
 }
 
@@ -115,6 +174,8 @@ bool paper_reader_load(PaperReader *view, NSData *data, NSUInteger page) {
 }
 
 void paper_reader_command(PaperReader *view, NSString *action, NSData *json) {
+    if ([action isEqual:@"clearSelection"])
+        [view clearSelection];
     if ([action isEqual:@"next"])
         [view goToNextPage:nil];
     if ([action isEqual:@"prev"])

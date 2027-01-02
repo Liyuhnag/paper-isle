@@ -1,5 +1,7 @@
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
+#import "Writing.h"
+#import "ReadingMarks.h"
 
 // A spread has one text store and one or two linked TextKit containers.
 // Only mounted pages have views. Page boundaries are source positions in
@@ -15,11 +17,6 @@ static NSColor *ink(unsigned hex) {
 static NSRange runRange(NSArray *a) {
     return NSMakeRange([a[1] unsignedIntegerValue], [a[2] unsignedIntegerValue]);
 }
-static NSFont *face(CGFloat size, BOOL strong) {
-    return [NSFont fontWithName:strong ? @"PingFangSC-Semibold" : @"PingFangSC-Regular" size:size]
-               ?: [NSFont systemFontOfSize:size];
-}
-
 @class PaperBook;
 @interface PaperLeaf : NSTextView
 @property (nonatomic, weak) PaperBook *book;
@@ -49,6 +46,9 @@ static NSFont *face(CGFloat size, BOOL strong) {
 @end
 
 @implementation PaperLeaf
+- (BOOL)acceptsFirstMouse:(NSEvent *)event {
+    return YES;
+}
 - (void)mouseDown:(NSEvent *)event {
     NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
     NSLayoutManager *layout = self.layoutManager;
@@ -57,6 +57,22 @@ static NSFont *face(CGFloat size, BOOL strong) {
                fractionOfDistanceThroughGlyph:NULL];
     if (g < layout.numberOfGlyphs) {
         NSUInteger c = [layout characterIndexForGlyphAtIndex:g];
+        NSNumber *note = [self.textStorage attribute:@"PaperFootnote" atIndex:c effectiveRange:NULL];
+        if (note && NSPointInRect(p, NSInsetRect([layout boundingRectForGlyphRange:NSMakeRange(g, 1)
+                                                                   inTextContainer:self.textContainer],
+                                                 -2, -2))) {
+            NSView *root = self.window.contentView;
+            NSPoint pos = [root convertPoint:p fromView:self];
+            if (!root.isFlipped)
+                pos.y = NSHeight(root.bounds) - pos.y;
+            [self.book send:@"footnote"
+                      value:@{
+                          @"number" : note,
+                          @"x" : @(MAX(0, round(pos.x))),
+                          @"y" : @(MAX(0, round(pos.y)) + 10)
+                      }];
+            return;
+        }
         NSString *url = [self.textStorage attribute:@"PaperImage" atIndex:c effectiveRange:NULL];
         if (url && NSPointInRect(p, [layout boundingRectForGlyphRange:NSMakeRange(g, 1)
                                                       inTextContainer:self.textContainer])) {
@@ -103,17 +119,47 @@ static NSFont *face(CGFloat size, BOOL strong) {
 - (void)selectAll:(id)sender {
     self.selectedRange = NSMakeRange(0, MIN(self.string.length, self.book.end - self.book.begin));
 }
-// Only actual annotations get dashed underlines. Split each range at both
-// the column edge and visual line breaks, including bidirectional runs.
+// Split each excerpt at column edges and visual line breaks, including bidirectional runs.
 - (void)drawViewBackgroundInRect:(NSRect)dirty {
     [super drawViewBackgroundInRect:dirty];
     PaperBook *book = self.book;
-    if (!book.marks.count || !self.layoutManager)
+    if (!self.layoutManager || !book)
         return;
     NSLayoutManager *lm = self.layoutManager;
     NSRange visible = [lm glyphRangeForTextContainer:self.textContainer];
     NSPoint origin = self.textContainerOrigin;
-    NSBezierPath *path = [NSBezierPath bezierPath];
+    NSRange chars = [lm characterRangeForGlyphRange:visible actualGlyphRange:NULL];
+    // Intersect with this leaf so a callout can continue across page breaks.
+    [self.textStorage
+        enumerateAttribute:@"PaperCallout"
+                   inRange:chars
+                   options:0
+                usingBlock:^(NSColor *tint, NSRange range, BOOL *stop) {
+                    (void)stop;
+                    if (!tint || !range.length)
+                        return;
+                    NSRange glyphs = [lm glyphRangeForCharacterRange:range actualCharacterRange:NULL];
+                    NSRect first = [lm lineFragmentRectForGlyphAtIndex:glyphs.location effectiveRange:NULL];
+                    NSRect last = [lm lineFragmentRectForGlyphAtIndex:NSMaxRange(glyphs) - 1
+                                                       effectiveRange:NULL];
+                    NSRect panel = NSOffsetRect(NSUnionRect(first, last), origin.x, origin.y);
+                    if (NSIntersectsRect(panel, dirty)) {
+                        panel = NSInsetRect(panel, 0, -book.em * .28);
+                        paperCallout(panel, tint);
+                        NSString *symbol = [self.textStorage attribute:@"PaperSymbol"
+                                                               atIndex:range.location
+                                                        effectiveRange:NULL];
+                        if (symbol)
+                            paperCalloutIcon(
+                                symbol, tint,
+                                NSMakePoint(NSMinX(panel) + book.em * 1.3, NSMidY(first) + origin.y),
+                                book.em);
+                    }
+                }];
+    if (!book.marks.count)
+        return;
+    NSUInteger theme = [book.config[@"theme"] unsignedIntegerValue];
+    BOOL dark = theme == 3 || (!theme && [book.config[@"dark"] boolValue]);
     for (NSArray *m in book.marks) {
         NSRange range = NSMakeRange([m[0] unsignedIntegerValue], [m[1] unsignedIntegerValue]);
         range = NSIntersectionRange(range, NSMakeRange(book.begin, book.end - book.begin));
@@ -128,13 +174,15 @@ static NSFont *face(CGFloat size, BOOL strong) {
             NSRange part = NSIntersectionRange(glyphs, line);
             if (!part.length)
                 break;
-            CGFloat y = NSMinY(box) + [lm locationForGlyphAtIndex:i].y + origin.y + book.em * .23;
+            NSUInteger ch = [lm characterIndexForGlyphAtIndex:i];
+            NSFont *font = [self.textStorage attribute:NSFontAttributeName atIndex:ch effectiveRange:NULL];
+            CGFloat em = MAX(book.em * .85, font.pointSize);
+            CGFloat baseline = NSMinY(box) + [lm locationForGlyphAtIndex:i].y + origin.y;
             void (^stroke)(NSRect, BOOL *) = ^(NSRect rect, BOOL *stop) {
                 (void)stop;
-                if (NSWidth(rect) < 1)
-                    return;
-                [path moveToPoint:NSMakePoint(origin.x + NSMinX(rect), y)];
-                [path lineToPoint:NSMakePoint(origin.x + NSMaxX(rect), y)];
+                NSRect lineBox = NSMakeRect(origin.x + NSMinX(rect), baseline - em * .94, NSWidth(rect),
+                                            em * ([m[2] isEqual:@"highlight"] ? 1.18 : 1.26));
+                paperDrawMark(m[2], lineBox, dark);
             };
             [lm enumerateEnclosingRectsForGlyphRange:part
                             withinSelectedGlyphRange:NSMakeRange(NSNotFound, 0)
@@ -143,11 +191,6 @@ static NSFont *face(CGFloat size, BOOL strong) {
             i = NSMaxRange(part);
         }
     }
-    CGFloat dash[] = {2.5, 1.8};
-    [path setLineDash:dash count:2 phase:0];
-    path.lineWidth = .8;
-    [[book.inkColor colorWithAlphaComponent:.52] setStroke];
-    [path stroke];
 }
 @end
 
@@ -211,6 +254,12 @@ static NSFont *face(CGFloat size, BOOL strong) {
 }
 - (void)typeset {
     NSString *s = _document[@"text"];
+    NSUInteger theme = [_config[@"theme"] unsignedIntegerValue];
+    BOOL dark = theme == 3 || (!theme && [_config[@"dark"] boolValue]);
+    NSFont *bodyFont = paperDocumentFont(_config[@"font"], _em);
+    NSFont * (^face)(CGFloat) = ^NSFont *(CGFloat size) {
+        return [[NSFontManager sharedFontManager] convertFont:bodyFont toSize:size];
+    };
     NSMutableParagraphStyle *normal = [NSMutableParagraphStyle new];
     CGFloat leading = MAX(1.3, MIN(2.5, [_config[@"spacing"] doubleValue]));
     normal.minimumLineHeight = normal.maximumLineHeight = _em * leading;
@@ -220,7 +269,7 @@ static NSFont *face(CGFloat size, BOOL strong) {
     NSMutableAttributedString *out =
         [[NSMutableAttributedString alloc] initWithString:s
                                                attributes:@{
-                                                   NSFontAttributeName : face(_em, NO),
+                                                   NSFontAttributeName : bodyFont,
                                                    NSForegroundColorAttributeName : _inkColor,
                                                    NSParagraphStyleAttributeName : normal,
                                                    NSBaselineOffsetAttributeName : @(lift),
@@ -239,7 +288,7 @@ static NSFont *face(CGFloat size, BOOL strong) {
             [out addAttributes:@{
                 NSParagraphStyleAttributeName : space,
                 NSBaselineOffsetAttributeName : @0,
-                NSFontAttributeName : face(_em * .5, NO)
+                NSFontAttributeName : face(_em * .5)
             }
                          range:NSMakeRange(i, end - i)];
         i = end;
@@ -260,19 +309,62 @@ static NSFont *face(CGFloat size, BOOL strong) {
             p.paragraphSpacingBefore = _em * .82;
             p.paragraphSpacing = _em * .32;
             [out addAttributes:@{
-                NSFontAttributeName : face(size, NO),
+                NSFontAttributeName : face(size),
                 NSBaselineOffsetAttributeName : @(size * .15),
                 NSKernAttributeName : @0,
                 @"PaperHeading" : @YES
             }
                          range:r];
         } else if ([kind isEqual:@"strong"]) {
-            [out addAttribute:NSFontAttributeName value:face(_em, YES) range:r];
+            [out addAttribute:NSStrokeWidthAttributeName value:@(-3.2) range:r];
         } else if ([kind isEqual:@"em"]) {
             [out addAttribute:NSObliquenessAttributeName value:@.16 range:r];
         } else if ([kind isEqual:@"strike"]) {
             [out addAttribute:NSStrikethroughStyleAttributeName value:@1 range:r];
-        } else if ([kind isEqual:@"underline"] || [kind isEqual:@"highlight"]) {
+        } else if ([kind isEqual:@"highlight"]) {
+            [out addAttribute:NSBackgroundColorAttributeName value:paperHighlight(dark) range:r];
+        } else if ([kind isEqual:@"reference"]) {
+            [out addAttributes:@{
+                @"PaperFootnote" : payload,
+                NSForegroundColorAttributeName : _accent,
+                NSFontAttributeName : face(_em * .72),
+                NSStrokeWidthAttributeName : @(-2.5),
+                NSBaselineOffsetAttributeName : @(lift + _em * .36),
+                NSCursorAttributeName : NSCursor.pointingHandCursor
+            }
+                         range:r];
+        } else if ([kind isEqual:@"noteLabel"]) {
+            [out addAttributes:@{
+                NSForegroundColorAttributeName : _accent,
+                NSFontAttributeName : face(_em * .9),
+                NSStrokeWidthAttributeName : @(-2.5)
+            }
+                         range:r];
+        } else if ([kind isEqual:@"calloutTitle"]) {
+            [out addAttributes:paperTitleAttributes(bodyFont, paperTint(payload, dark)) range:r];
+            [out addAttribute:@"PaperSymbol" value:payload[@"symbol"] range:r];
+        } else if ([kind isEqual:@"callout"]) {
+            [out addAttribute:@"PaperCallout" value:paperTint(payload, dark) range:r];
+            // A label and its text can now share a font run. Resize only the
+            // body after the two-character label, preserving code and superscripts.
+            NSRange title;
+            [out attribute:@"PaperSymbol" atIndex:r.location effectiveRange:&title];
+            NSRange content = NSMakeRange(NSMaxRange(title), NSMaxRange(r) - NSMaxRange(title));
+            NSFont *small = face(paperCalloutBodySize(_em));
+            [out enumerateAttribute:NSFontAttributeName
+                            inRange:content
+                            options:0
+                         usingBlock:^(NSFont *font, NSRange run, BOOL *stop) {
+                             (void)stop;
+                             if ([font isEqual:bodyFont])
+                                 [out addAttribute:NSFontAttributeName value:small range:run];
+                         }];
+            p = [normal mutableCopy];
+            p.alignment = NSTextAlignmentNatural;
+            p.firstLineHeadIndent = _em * 2.1;
+            p.headIndent = _em * 4.6;
+            p.tailIndent = -_em * .85;
+        } else if ([kind isEqual:@"underline"]) {
             [out addAttribute:NSUnderlineStyleAttributeName value:@1 range:r];
         } else if ([kind isEqual:@"link"]) {
             [out addAttribute:NSLinkAttributeName value:payload range:r];
@@ -292,7 +384,7 @@ static NSFont *face(CGFloat size, BOOL strong) {
         } else if ([kind isEqual:@"rule"] || [kind isEqual:@"caption"]) {
             [out addAttributes:@{
                 NSForegroundColorAttributeName : _muted,
-                NSFontAttributeName : face(_em * .8, NO)
+                NSFontAttributeName : face(_em * .8)
             }
                          range:r];
             if ([kind isEqual:@"rule"]) {
@@ -561,16 +653,14 @@ static NSFont *face(CGFloat size, BOOL strong) {
         if (!part.length)
             continue;
         NSRect rect = [lm boundingRectForGlyphRange:part inTextContainer:v.textContainer];
-        NSView *root = self.window.contentView;
-        NSPoint pos = [root convertPoint:NSMakePoint(NSMidX(rect), NSMinY(rect)) fromView:v];
-        if (!root.isFlipped)
-            pos.y = NSHeight(root.bounds) - pos.y;
+        NSRect bounds = paperSelectionRect(v, rect);
         [self send:@"selection"
              value:@{
                  @"text" : [leaf.string substringWithRange:r],
                  @"start" : @(_begin + r.location),
-                 @"x" : @(MAX(0, round(pos.x))),
-                 @"y" : @(MAX(0, round(pos.y)))
+                 @"x" : @(MAX(0, round(NSMidX(bounds)))),
+                 @"y" : @(MAX(0, round(NSMinY(bounds)))),
+                 @"bottom" : @(MAX(0, round(NSMaxY(bounds))))
              }];
         break;
     }
@@ -635,6 +725,13 @@ void paper_book_command(PaperBook *book, NSString *command, NSData *data) {
         book.marks = arg;
         for (PaperLeaf *leaf in book.leaves)
             leaf.needsDisplay = YES;
+    } else if ([command isEqual:@"clearSelection"]) {
+        for (PaperLeaf *leaf in book.leaves) {
+            if (leaf.selectedRange.length) {
+                leaf.selectedRange = NSMakeRange(leaf.selectedRange.location, 0);
+                break;
+            }
+        }
     } else if ([command isEqual:@"next"] || [command isEqual:@"prev"]) {
         [book turn:[command isEqual:@"next"]];
     } else if ([command isEqual:@"seek"]) {

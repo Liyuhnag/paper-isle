@@ -358,6 +358,13 @@ pub fn apply_command(ui: Ui, cmd: &Command, typed: Option<&str>) {
         ui.choose_image(typed.map(str::to_owned));
         return;
     }
+    if matches!(
+        cmd.action(),
+        Action::Highlight | Action::Footnote | Action::Callout
+    ) {
+        extension(ui, cmd.action(), typed);
+        return;
+    }
     let (text, selection) = if cmd.index.is_none() {
         (cmd.content.replace("{{选区}}", &selected), None)
     } else if cmd.action() == Action::Inline && !selected.is_empty() {
@@ -447,6 +454,23 @@ fn find_bar(ui: Ui) -> View {
             ui.find.set(String::new());
         }))
 }
+fn extension(ui: Ui, action: Action, query: Option<&str>) {
+    if ui.settings.get_untracked()
+        || ui.shelves.active.get_untracked()
+        || ui.mode.get_untracked() == Mode::Read
+    {
+        return;
+    }
+    if ui.prose.node().is_some() {
+        ui.prose.command(
+            "extension",
+            serde_json::json!({"action":action,"query":query}),
+        );
+    } else {
+        ui.message("请在支持即时排版的 Markdown 文稿中使用此格式");
+    }
+}
+
 pub fn formats(ui: Ui) -> Vec<Item> {
     let mut items = vec![];
     for (name, key, left, right) in [
@@ -483,6 +507,13 @@ pub fn formats(ui: Ui) -> Vec<Item> {
         } else {
             item.shortcut(key)
         });
+    }
+    for (label, action) in [
+        ("高亮", Action::Highlight),
+        ("插入脚注…", Action::Footnote),
+        ("提示块…", Action::Callout),
+    ] {
+        items.push(Item::new(label).on_select(move || extension(ui, action, None)));
     }
     items.push(Item::new("插入图片…").on_select(move || {
         if !ui.settings.get_untracked() && !ui.shelves.active.get_untracked() {

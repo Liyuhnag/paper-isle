@@ -110,6 +110,9 @@ pub enum Action {
     Image,
     Inline,
     Link,
+    Highlight,
+    Footnote,
+    Callout,
 }
 use Action::*;
 struct MarkdownCommand {
@@ -140,7 +143,7 @@ const fn md(
         template,
     }
 }
-const MARKDOWN: [MarkdownCommand; 20] = [
+const MARKDOWN: [MarkdownCommand; 23] = [
     md(
         Prefix,
         "一级标题",
@@ -268,6 +271,33 @@ const MARKDOWN: [MarkdownCommand; 20] = [
         "` `",
         "inline code",
         "`${1:代码}`",
+    ),
+    md(
+        Highlight,
+        "高亮",
+        "",
+        "Highlighter",
+        "== ==",
+        "highlight mark 荧光笔",
+        "==${1:文字}==",
+    ),
+    md(
+        Footnote,
+        "插入脚注",
+        "",
+        "NotebookPen",
+        "[^1]",
+        "footnote note 注释",
+        "[^${1:1}]",
+    ),
+    md(
+        Callout,
+        "提示块",
+        "",
+        "CircleAlert",
+        "> [!TIP]",
+        "callout alert note tip important warning caution 备注 技巧 重要 警告 慎重",
+        "> [!TIP]\n> ${1:内容}",
     ),
     md(Prefix, "正文", "", "Text", "", "paragraph text normal", ""),
     md(
@@ -703,7 +733,7 @@ mod tests {
     #[test]
     fn controls_and_matching() {
         let mut c = Config::default();
-        assert_eq!(c.entries(Markdown).len(), 20);
+        assert_eq!(c.entries(Markdown).len(), 23);
         assert_eq!(c.entries(Ai).len(), 6);
         assert!(c.set_trigger(Markdown, "＠"));
         assert_eq!(c.triggers, ["@", "/"]);

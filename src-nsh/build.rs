@@ -9,6 +9,8 @@ fn main() {
     println!("cargo:rerun-if-changed=mac/Reader.m");
     println!("cargo:rerun-if-changed=mac/Editor.m");
     println!("cargo:rerun-if-changed=mac/Book.m");
+    println!("cargo:rerun-if-changed=mac/Writing.h");
+    println!("cargo:rerun-if-changed=mac/ReadingMarks.h");
     cc::Build::new()
         .file("mac/Reader.m")
         .file("mac/Editor.m")

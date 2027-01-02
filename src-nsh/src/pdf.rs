@@ -19,7 +19,17 @@ unsafe extern "C" {
     fn paper_pdf_thumbnail(bytes: *const u8, len: usize) -> *mut NSData;
     fn paper_reader_create(
         context: *const c_void,
-        report: extern "C" fn(*const c_void, usize, usize, &NSString, &NSString, usize),
+        report: extern "C" fn(
+            *const c_void,
+            usize,
+            usize,
+            &NSString,
+            &NSString,
+            usize,
+            f64,
+            f64,
+            f64,
+        ),
     ) -> *mut NSView;
     fn paper_reader_detach(view: &NSView);
     fn paper_reader_load(view: &NSView, data: &NSData, page: usize) -> bool;
@@ -44,6 +54,9 @@ extern "C" fn report(
     text: &NSString,
     selection: &NSString,
     start: usize,
+    x: f64,
+    top: f64,
+    bottom: f64,
 ) {
     // SAFETY: retained by Pdf at a stable address until detach on this same thread.
     let context = unsafe { &*context.cast::<ComponentContext>() };
@@ -54,7 +67,7 @@ extern "C" fn report(
             "total":total,
             "text":text.to_string(),
             "selected":selection.to_string(),
-            "start":start,
+            "start":start,"x":x,"top":top,"bottom":bottom,
         }),
     )
 }
@@ -161,7 +174,11 @@ pub fn view_pdf(ui: Ui, id: Uuid) -> View {
                 .prop("document", doc)
                 .prop("marks", move || {
                     ui.notes.get();
-                    json!(ui.reading().marks)
+                    // Pass only drawing data to PDFKit, never the user's thoughts.
+                    let reading=ui.reading();
+                    json!(reading.marks.iter().filter(|m|!m.bookmark).map(|m|
+                        json!({"page":m.page,"start":m.start,"quote":m.quote,"style":m.appearance()}))
+                        .collect::<Vec<_>>())
                 })
                 .on_native_event(move |event: &NativeEvent| {
                     if ui.file.get_untracked().map(|v| v.0) != Some(id) {
@@ -180,10 +197,11 @@ pub fn view_pdf(ui: Ui, id: Uuid) -> View {
                         v["selected"].as_str().unwrap_or_default().to_owned(),
                         v["start"].as_u64().unwrap_or_default() as u32,
                     ));
-                    ui.selection_rect.set(
-                        (!ui.selected.get().0.is_empty())
-                            .then(|| (window().width.0 / 2., window().height.0 - 60.)),
-                    );
+                    let coordinate=|k:&str|v[k].as_f64().unwrap_or_default() as f32;
+                    let top=coordinate("top");
+                    let bottom=coordinate("bottom");
+                    ui.selection_rect.set((!ui.selected.get().0.is_empty() && bottom>top)
+                        .then(||(coordinate("x"),top,bottom)));
                     if ui.page.get_untracked() != (page, total) {
                         ui.page.set((page, total));
                         ui.change_reading(|r| {
