@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
+#import "References.h"
 
 // A spread has one text store and one or two linked TextKit containers.
 // Only mounted pages have views. Page boundaries are source positions in
@@ -35,6 +36,9 @@ static NSFont *face(CGFloat size, BOOL strong) {
 @property (nonatomic, strong) NSTextStorage *visibleText;
 @property (nonatomic, strong) NSMutableArray<NSNumber *> *starts;
 @property (nonatomic, strong) NSMutableArray<PaperLeaf *> *leaves;
+@property (nonatomic, strong) PaperReferences *references;
+@property (nonatomic, strong) NSScrollView *referenceScroll;
+@property (nonatomic, strong) id groups;
 @property (nonatomic, strong) NSColor *inkColor, *muted, *accent;
 @property (nonatomic) NSUInteger spread, anchor, begin, end, columns, revision;
 @property (nonatomic) CGFloat columnWidth, gap, em;
@@ -105,6 +109,25 @@ static NSFont *face(CGFloat size, BOOL strong) {
 }
 // Only actual annotations get dashed underlines. Split each range at both
 // the column edge and visual line breaks, including bidirectional runs.
+- (void)drawRect:(NSRect)dirty {
+    [super drawRect:dirty];
+    NSLayoutManager *lm = self.layoutManager;
+    NSRange visible = [lm glyphRangeForTextContainer:self.textContainer];
+    if (!visible.length) return;
+    NSRange chars = [lm characterRangeForGlyphRange:visible actualGlyphRange:NULL];
+    [self.textStorage enumerateAttribute:@"PaperArticle" inRange:chars options:0
+        usingBlock:^(NSNumber *broken, NSRange range, BOOL *stop) {
+            (void)stop;
+            if (!broken) return;
+            NSUInteger g = [lm glyphIndexForCharacterAtIndex:range.location];
+            NSRect line = [lm lineFragmentRectForGlyphAtIndex:g effectiveRange:NULL];
+            NSPoint point = [lm locationForGlyphAtIndex:g];
+            CGFloat em = self.book.em;
+            NSRect r = NSMakeRect(MAX(0, NSMinX(line)+point.x-em),
+                                  NSMinY(line)+point.y-em*.72,em*.82,em*.82);
+            PaperDrawDocument(r, broken.boolValue ? NSColor.systemOrangeColor : self.book.accent, broken.boolValue);
+        }];
+}
 - (void)drawViewBackgroundInRect:(NSRect)dirty {
     [super drawViewBackgroundInRect:dirty];
     PaperBook *book = self.book;
@@ -274,8 +297,19 @@ static NSFont *face(CGFloat size, BOOL strong) {
             [out addAttribute:NSStrikethroughStyleAttributeName value:@1 range:r];
         } else if ([kind isEqual:@"underline"] || [kind isEqual:@"highlight"]) {
             [out addAttribute:NSUnderlineStyleAttributeName value:@1 range:r];
-        } else if ([kind isEqual:@"link"]) {
+        } else if ([kind isEqual:@"link"] || [kind isEqual:@"article"] || [kind isEqual:@"broken"]) {
             [out addAttribute:NSLinkAttributeName value:payload range:r];
+            if (![kind isEqual:@"link"]) {
+                // Reserve visual space without adding characters to reading marks.
+                [out addAttribute:@"PaperArticle" value:@([kind isEqual:@"broken"]) range:NSMakeRange(r.location,1)];
+                if (r.location && [s characterAtIndex:r.location-1] != '\n') {
+                    NSRange prior = [s rangeOfComposedCharacterSequenceAtIndex:r.location-1];
+                    [out addAttribute:NSKernAttributeName value:@(_em*1.08) range:prior];
+                } else {
+                    p = [normal mutableCopy];
+                    p.firstLineHeadIndent = _em*1.08;
+                }
+            }
         } else if ([kind isEqual:@"quote"] || [kind isEqual:@"list"]) {
             p = [normal mutableCopy];
             p.headIndent = _em * 1.5;
@@ -363,6 +397,8 @@ static NSFont *face(CGFloat size, BOOL strong) {
     _columnWidth = floor(MIN(_columns == 2 ? preferred * .72 : preferred, available));
     CGFloat size = MAX(14, MIN(32, [_config[@"size"] doubleValue]));
     _em = size * (_columns == 2 ? MAX(.78, MIN(1., available / 505.)) : 1.);
+    NSInteger theme = [_config[@"theme"] integerValue];
+    [_references show:_groups dark:theme == 3 || (!theme && [_config[@"dark"] boolValue])];
     [self typeset];
     NSUInteger first = [self skipBreaks:[_document[@"first"] unsignedIntegerValue]];
     _starts = [NSMutableArray arrayWithObject:@(first)];
@@ -425,6 +461,21 @@ static NSFont *face(CGFloat size, BOOL strong) {
                         [lm ensureLayoutForTextContainer:c];
                         chars = [lm characterRangeForGlyphRange:[lm glyphRangeForTextContainer:c]
                                                actualGlyphRange:NULL];
+                    }
+                }
+                // A full final column may need another turn. Re-measure only
+                // that column; earlier pages and stored reading offsets do not move.
+                if (_references.contentHeight && i + 1 == _columns && NSMaxRange(chars) == left) {
+                    CGFloat limit = NSHeight(self.bounds) - MIN(162, NSHeight(self.bounds)*.46);
+                    if (NSMaxY([lm usedRectForTextContainer:c]) > limit) {
+                        NSSize original = c.size;
+                        c.size = NSMakeSize(_columnWidth,limit);
+                        [lm ensureLayoutForTextContainer:c];
+                        NSRange fit = [lm glyphRangeForTextContainer:c];
+                        if (fit.length)
+                            chars = [lm characterRangeForGlyphRange:fit actualGlyphRange:NULL];
+                        else
+                            c.size = original;
                     }
                 }
                 consumed = NSMaxRange(chars);
@@ -521,6 +572,16 @@ static NSFont *face(CGFloat size, BOOL strong) {
         [_leaves addObject:v];
         x += _columnWidth + _gap;
     }
+    [_referenceScroll removeFromSuperview];
+    if (_end >= _article.length && _references.contentHeight) {
+        NSTextContainer *last = lm.textContainers.lastObject;
+        CGFloat y = ceil(NSMaxY([lm usedRectForTextContainer:last])) + 18;
+        CGFloat h = MAX(1, NSHeight(self.bounds)-y);
+        _referenceScroll.frame = NSMakeRect(x - _gap - _columnWidth, y, _columnWidth, h);
+        _references.frame = NSMakeRect(0,0,_columnWidth,_references.contentHeight);
+        [_references scrollPoint:NSZeroPoint];
+        [self addSubview:_referenceScroll];
+    }
     if (focus && self.window) {
         [self.window makeFirstResponder:_leaves.firstObject];
         _wantsFocus = NO;
@@ -604,6 +665,19 @@ NSView *paper_book_create(void *context, Emit emit) NS_RETURNS_RETAINED {
     book.context = context;
     book.emit = emit;
     book.leaves = NSMutableArray.array;
+    book.referenceScroll = [NSScrollView new];
+    book.referenceScroll.drawsBackground = NO;
+    book.referenceScroll.hasVerticalScroller = YES;
+    book.referenceScroll.autohidesScrollers = YES;
+    book.referenceScroll.scrollerStyle = NSScrollerStyleOverlay;
+    book.references = [[PaperReferences alloc] initWithFrame:NSMakeRect(0,0,300,0)];
+    book.referenceScroll.documentView = book.references;
+    __weak PaperBook *weak = book;
+    book.references.jump = ^(NSDictionary *item){ [weak send:@"jump" value:item]; };
+    book.references.resize = ^(CGFloat h){
+        PaperReferences *refs = weak.references;
+        [refs setFrameSize:NSMakeSize(refs.frame.size.width,h)];
+    };
     book.wantsFocus = YES;
     return book;
 }
@@ -630,6 +704,9 @@ void paper_book_command(PaperBook *book, NSString *command, NSData *data) {
         [book requestLayout];
     } else if ([command isEqual:@"appearance"]) {
         book.config = arg;
+        [book requestLayout];
+    } else if ([command isEqual:@"references"]) {
+        book.groups = arg;
         [book requestLayout];
     } else if ([command isEqual:@"marks"]) {
         book.marks = arg;

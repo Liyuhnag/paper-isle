@@ -11,6 +11,7 @@ mod phone;
 mod preferences;
 mod prose;
 mod reader;
+mod references;
 mod sheets;
 mod shelf;
 mod shortcuts;

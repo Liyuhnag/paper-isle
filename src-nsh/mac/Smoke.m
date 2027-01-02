@@ -195,3 +195,25 @@ bool paper_select_excerpt(NSString *token) {
     }
     return false;
 }
+
+// Verify that the footer actually scrolls with the draft, and that links
+// are routed by the real TextKit attributes, not a fixture-supplied URL.
+bool paper_editor_end(void) {
+    NSTextView *text = (NSTextView *)findView(appWindow().contentView, NSClassFromString(@"PaperText"), nil);
+    if (!text || text.isHiddenOrHasHiddenAncestor)
+        return false;
+    [text scrollPoint:NSMakePoint(0, NSHeight(text.bounds))];
+    NSView *footer = findId(text, @"refs-out");
+    return footer && NSIntersectsRect(text.visibleRect, [text convertRect:footer.bounds fromView:footer]);
+}
+
+bool paper_click_book_link(NSString *token) {
+    NSTextView *leaf = (NSTextView *)findView(appWindow().contentView, NSClassFromString(@"PaperLeaf"), nil);
+    if (!leaf)
+        return false;
+    NSRange r = [leaf.string rangeOfString:token];
+    if (r.location == NSNotFound)
+        return false;
+    id link = [leaf.textStorage attribute:NSLinkAttributeName atIndex:r.location effectiveRange:NULL];
+    return link && [leaf.delegate textView:leaf clickedOnLink:link atIndex:r.location];
+}

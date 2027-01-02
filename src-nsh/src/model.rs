@@ -50,6 +50,7 @@ pub fn relative_link(source: &str, url: &str) -> Option<String> {
 }
 
 pub struct Document {
+    pub modified: std::time::SystemTime,
     pub id: Uuid,
     pub text: String,
     saved: String,
@@ -76,6 +77,7 @@ impl Document {
             .replace("\r\n", "\n")
             .replace('\r', "\n");
         Self {
+            modified: note.modified,
             id: Uuid::new_v4(),
             saved: text.clone(),
             text,
@@ -93,13 +95,43 @@ impl Document {
     }
 
     pub fn raw(&self) -> String {
+        self.encode(&self.text)
+    }
+
+    fn encode(&self, text: &str) -> String {
         let mut out = if self.bom {
-            String::from("\u{feff}")
+            String::from('\u{feff}')
         } else {
             String::new()
         };
-        out.push_str(&self.text.replace('\n', self.newline));
+        out.push_str(&text.replace('\n', self.newline));
         out
+    }
+
+    // A bulk path change must not normalize even a single unrelated newline.
+    fn with_updated_paths(&self, root: &Path, path: &str, text: &str) -> Result<String> {
+        if files::digest(self.raw().as_bytes()) == self.version {
+            return Ok(self.encode(text));
+        }
+        let original =
+            fs::read_to_string(files::resolve(root, path, false)?).map_err(files::error)?;
+        if files::digest(original.as_bytes()) != self.version {
+            return Err("磁盘上的文稿已变化".into());
+        }
+        let mut raw = String::new();
+        if self.bom {
+            raw.push('\u{feff}');
+        }
+        let mut lines = text.split('\n');
+        for sep in regex::Regex::new(r"\r\n?|\n").unwrap().find_iter(&original) {
+            raw.push_str(lines.next().ok_or("文稿换行已变化")?);
+            raw.push_str(sep.as_str());
+        }
+        raw.push_str(lines.next().ok_or("文稿换行已变化")?);
+        if lines.next().is_some() {
+            return Err("文稿换行已变化".into());
+        }
+        Ok(raw)
     }
 
     fn replace(&mut self, note: Note) {
@@ -128,6 +160,7 @@ impl Document {
 }
 
 pub struct Library {
+    pub references: crate::references::Index,
     pub id: String,
     pub name: String,
     pub root: PathBuf,
@@ -148,6 +181,7 @@ pub struct Library {
 impl Library {
     pub fn new(root: PathBuf, data: Snapshot) -> Self {
         let mut library = Self {
+            references: Default::default(),
             id: data.id.clone(),
             root,
             name: data.name.clone(),
@@ -202,27 +236,37 @@ impl Library {
         self.active = file;
     }
 
+    pub fn relocate(&mut self, from: String, to: String) -> bool {
+        let mut renamed = false;
+        if self.expanded.remove(&from) {
+            self.expanded.insert(to.clone());
+        }
+        if self.docs.contains_key(&to) {
+            return false;
+        }
+        if let Some(mut doc) = self.docs.remove(&from) {
+            if ext(&from) != ext(&to) {
+                doc.revision += 1;
+            }
+            if self.active == from {
+                self.active = to.clone();
+                renamed = true;
+            }
+            self.docs.insert(to, doc);
+        }
+        renamed
+    }
+
     pub fn merge(&mut self, data: Snapshot) {
+        let mut changed = HashSet::new();
         let mut renamed = false;
         for (from, to) in data.moved {
-            if self.expanded.remove(&from) {
-                self.expanded.insert(to.clone());
-            }
-            if self.docs.contains_key(&to) {
-                continue;
-            }
-            if let Some(mut doc) = self.docs.remove(&from) {
-                if ext(&from) != ext(&to) {
-                    doc.revision += 1;
-                }
-                if self.active == from {
-                    self.active = to.clone();
-                    renamed = true;
-                }
-                self.docs.insert(to, doc);
-            }
+            changed.insert(from.clone());
+            changed.insert(to.clone());
+            renamed |= self.relocate(from, to);
         }
         for path in data.removed {
+            changed.insert(path.clone());
             if let Some(d) = self.docs.get_mut(&path) {
                 if d.dirty() {
                     d.missing = true;
@@ -233,11 +277,15 @@ impl Library {
             }
         }
         for note in data.notes {
+            changed.insert(note.path.clone());
             if let Some(doc) = self.docs.get_mut(&note.path) {
                 doc.merge(note);
             } else {
                 self.docs.insert(note.path.clone(), Document::new(note));
             }
+        }
+        for path in changed {
+            self.index_article(&path);
         }
         self.folders = data.folders;
         self.images = data.images;
@@ -274,30 +322,57 @@ impl Library {
             },
         )?;
         doc.saved.clone_from(&doc.text);
+        doc.modified = std::time::SystemTime::now();
         self.writes += 1;
         Ok(())
     }
 
+    pub fn update_paths(&mut self, projects: &Projects, path: &str, text: String) -> Result<()> {
+        let doc = self.docs.get_mut(path).ok_or("文稿已移动")?;
+        if doc.missing || doc.conflict.is_some() {
+            return Err("原稿已变化".into());
+        }
+        let version = doc.version.clone();
+        if doc.dirty() {
+            // Unrelated draft edits must remain unsaved.
+            projects.edit(&self.id, path, Edit::Verify { version })?;
+        } else {
+            let raw = doc.with_updated_paths(&self.root, path, &text)?;
+            doc.version = projects.edit(&self.id, path, Edit::Save { version, text: raw })?;
+            doc.saved.clone_from(&text);
+            self.writes += 1;
+        }
+        doc.revision += 1;
+        self.edit_draft(path, text);
+        Ok(())
+    }
+
     pub fn create(&mut self, projects: &Projects, path: String) -> Result<()> {
-        if self.docs.contains_key(&path) {
+        self.create_article(projects, &path)?;
+        self.select(path);
+        Ok(())
+    }
+    pub fn create_article(&mut self, projects: &Projects, path: &str) -> Result<()> {
+        if self.docs.contains_key(path) {
             return Err("同名文稿或草稿已存在".into());
         }
         let version = projects.edit(
             &self.id,
-            &path,
+            path,
             Edit::Create {
                 text: String::new(),
             },
         )?;
         self.docs.insert(
-            path.clone(),
+            path.to_owned(),
             Document::new(Note {
-                path: path.clone(),
+                modified: std::time::SystemTime::now(),
+                path: path.to_owned(),
                 version,
                 raw: String::new(),
             }),
         );
-        self.select(path);
+        self.index_article(path);
         self.writes += 1;
         Ok(())
     }
@@ -424,6 +499,7 @@ mod tests {
     use super::*;
     fn note(text: &str) -> Note {
         Note {
+            modified: std::time::UNIX_EPOCH,
             path: "文档.md".into(),
             version: files::digest(text.as_bytes()),
             raw: text.into(),

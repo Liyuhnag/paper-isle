@@ -21,6 +21,8 @@ unsafe extern "C" {
     fn paper_dialog(name: &NSString, choice: &NSString) -> bool;
     fn paper_key(key: &NSString, code: u16, command: bool) -> bool;
     fn paper_inspect(path: &NSString) -> bool;
+    fn paper_editor_end() -> bool;
+    fn paper_click_book_link(token: &NSString) -> bool;
 }
 pub fn dir() -> PathBuf {
     DIR.get().unwrap().clone()
@@ -830,6 +832,9 @@ async fn steps(ui: Ui) -> Result<(), String> {
     if std::env::var_os("PAPER_ISLE_SHELF_ONLY").is_some() {
         return shelf_steps(ui).await;
     }
+    if std::env::var_os("PAPER_ISLE_REFERENCES_ONLY").is_some() {
+        return article_references(ui).await;
+    }
     ui.open(Some(root()));
     if std::env::var_os("PAPER_ISLE_BOOK_ONLY").is_some() {
         wait(ui, "editor", || ui.edit().is_some()).await?;
@@ -1217,6 +1222,254 @@ async fn steps(ui: Ui) -> Result<(), String> {
     wait(ui, "save all on close", || {
         ui.data.with(|m| m.libraries.is_empty())
             && fs::read_to_string(root().join("按键测试.md")).is_ok_and(|v| v == "ab")
+    })
+    .await?;
+    Ok(())
+}
+
+async fn article_references(ui: Ui) -> Result<(), String> {
+    use crate::{ui::Sheet, workspace::Panel};
+    const BODY: &str = "# 写作方法\n\n整理素材时，先读一遍[卡片笔记](笔记/2026-03.md)。\n\n用[这套方法](笔记/2026-03.md#拆分)把长段落拆成独立观点。\n\n调整结构时，再看[卡片笔记 › 串联](笔记/2026-03.md#串联)。\n\n另见[早期草稿](旧文.md)和[过期标题](笔记/2026-03.md#旧标题)。\n\n";
+    const NOTE: &str = "笔记/2026-03.md";
+    fs::create_dir(root().join("笔记")).unwrap();
+    fs::write(root().join("README.md"), BODY).unwrap();
+    fs::write(
+        root().join(NOTE),
+        "# 卡片笔记\n\n## 拆分\n\n一次只写一个想法。\n\n## 串联\n\n用自己的话把几张卡片连起来。",
+    )
+    .unwrap();
+    fs::write(
+        root().join("目录.md"),
+        "# 写作目录\n\n学习[写作方法](README.md)，也要反复练习。",
+    )
+    .unwrap();
+    ui.open(Some(root()));
+    wait(ui, "reference source", || {
+        ui.edit().is_some_and(|a| a.value() == BODY)
+    })
+    .await?;
+    let id = ui.data.with(|m| m.library().unwrap().id.clone());
+    ui.panel.set(Panel::None);
+    ui.message("");
+    inspect("refs-editor").await?;
+    click("refs-out").await?;
+    click("refs-count-0").await?;
+    inspect("refs-expanded").await?;
+    ui.change_dark(true);
+    inspect("refs-editor-dark").await?;
+    ui.change_dark(false);
+    ui.source.set(true);
+    inspect("refs-source").await?;
+    ui.source.set(false);
+    ui.toggle_split();
+    inspect("refs-preview").await?;
+    ui.change_dark(true);
+    inspect("refs-preview-dark").await?;
+    ui.change_dark(false);
+    ui.toggle_split();
+    ui.toggle_read();
+    wait(ui, "article book", || ui.spread.get().number == 1).await?;
+    inspect("refs-book").await?;
+    ui.change_dark(true);
+    inspect("refs-book-dark").await?;
+    ui.change_dark(false);
+    ui.toggle_read();
+    ui.select(&id, Some(NOTE));
+    wait(ui, "article target", || ui.data.with(|m| m.path() == NOTE)).await?;
+    click("refs-count-0").await?;
+    inspect("refs-incoming").await?;
+    click("refs-context-0-1").await?;
+    wait(ui, "backlink to exact source", || {
+        ui.edit()
+            .is_some_and(|a| a.selected_text() == "[这套方法](笔记/2026-03.md#拆分)")
+    })
+    .await?;
+    ui.with_editor(|a| a.set_selections(vec![EditorSelection::caret(EditorPosition::new(10, 0))]));
+    press_key("[", 33, false).await?;
+    press_key("[", 33, false).await?;
+    wait(ui, "open reference picker", || {
+        matches!(ui.sheet.get(), Sheet::Articles(_))
+    })
+    .await?;
+    inspect("refs-picker").await?;
+    fill("article-query", "卡片").await?;
+    press_key("\u{f703}", 124, false).await?;
+    inspect("refs-headings").await?;
+    press_key("\u{f701}", 125, false).await?;
+    timer(Duration::from_millis(80)).await;
+    press_key("\r", 36, false).await?;
+    wait(ui, "choose heading", || {
+        ui.edit().is_some_and(|a| {
+            a.value()
+                .ends_with("[卡片笔记 › 串联](笔记/2026-03.md#串联)")
+        })
+    })
+    .await?;
+    ui.command(EditorCommand::Undo);
+    wait(ui, "undo inserted link", || {
+        ui.edit().is_some_and(|a| a.value().ends_with("[["))
+    })
+    .await?;
+    ui.with_editor(|a| a.set_value(BODY.to_owned()));
+    wait(ui, "restore source", || {
+        ui.edit().is_some_and(|a| a.value() == BODY)
+    })
+    .await?;
+    ui.with_editor(|a| {
+        a.set_selections(vec![EditorSelection::new(
+            EditorPosition::new(2, 0),
+            EditorPosition::new(2, 4),
+        )])
+    });
+    wait(ui, "right click selected text", || {
+        ui.edit().is_some_and(|e| e.selected_text() == "整理素材")
+    })
+    .await?;
+    ui.sheet.set(Sheet::Editor(310, 80));
+    click("article-menu").await?;
+    fill("article-query", "费曼学习法").await?;
+    inspect("refs-create").await?;
+    click("article-choice-0").await?;
+    inspect("refs-after-create").await?;
+    wait(ui, "create and cite without leaving the draft", || {
+        ui.edit()
+            .is_some_and(|a| a.value().contains("[整理素材](费曼学习法.md)"))
+            && root().join("费曼学习法.md").exists()
+    })
+    .await?;
+    ui.follow("旧文.md".into());
+    wait(ui, "repair picker", || {
+        matches!(ui.sheet.get(), Sheet::Articles(_))
+    })
+    .await?;
+    inspect("refs-repair").await?;
+    fill("article-query", "费曼").await?;
+    click("article-choice-0").await?;
+    wait(ui, "repair preserves text", || {
+        ui.edit()
+            .is_some_and(|a| a.value().contains("[早期草稿](费曼学习法.md)"))
+    })
+    .await?;
+    if fs::read_to_string(root().join("README.md")).unwrap() != BODY {
+        return Err("文章引用不应自动保存来源文稿".into());
+    }
+    ui.with_editor(|a| a.set_selections(vec![EditorSelection::caret(EditorPosition::new(10, 0))]));
+    press_key("/", 44, false).await?;
+    press_key("a", 0, false).await?;
+    press_key("r", 15, false).await?;
+    press_key("t", 17, false).await?;
+    wait(
+        ui,
+        "slash command",
+        || matches!(ui.sheet.get(),Sheet::Suggest(_,_,_,ref q,_) if q=="art"),
+    )
+    .await?;
+    press_key("\r", 36, false).await?;
+    wait(ui, "slash reference picker", || {
+        matches!(ui.sheet.get(), Sheet::Articles(_))
+    })
+    .await?;
+    fill("article-query", "卡片").await?;
+    press_key("\r", 36, false).await?;
+    wait(ui, "slash inserts article", || {
+        ui.edit()
+            .is_some_and(|a| a.value().ends_with("[卡片笔记](笔记/2026-03.md)"))
+    })
+    .await?;
+    ui.follow("笔记/2026-03.md#旧标题".into());
+    wait(ui, "broken section", || {
+        matches!(ui.sheet.get(), Sheet::Articles(_))
+    })
+    .await?;
+    fill("article-query", "卡片#串联").await?;
+    click("article-choice-0").await?;
+    wait(ui, "new heading keeps label", || {
+        ui.edit()
+            .is_some_and(|a| a.value().contains("[过期标题](笔记/2026-03.md#串联)"))
+    })
+    .await?;
+    if !ui.save() {
+        return Err(ui.status.get());
+    }
+    ui.rename(id.clone(), NOTE.into(), false);
+    dialog("取消移动.md", "确定").await?;
+    dialog("", "取消").await?;
+    if !root().join(NOTE).exists() || root().join("取消移动.md").exists() {
+        return Err("取消确认后文稿仍被移动".into());
+    }
+    ui.rename(id.clone(), NOTE.into(), false);
+    dialog("卡片.md", "确定").await?;
+    dialog("", "移动并更新").await?;
+    wait(ui, "confirmed path repair", || {
+        ui.edit()
+            .is_some_and(|a| a.value().contains("[这套方法](卡片.md#拆分)"))
+            && root().join("卡片.md").exists()
+    })
+    .await?;
+    ui.follow("卡片.md#串联".into());
+    wait(ui, "renamed section location", || {
+        ui.data.with(|m| m.path() == "卡片.md") && ui.cursor.get().0 == 7
+    })
+    .await?;
+    let long = format!(
+        "# 卡片笔记\n\n{}末尾引用[写作方法](README.md)。",
+        "把同一主题的卡片放在一起，挑出可以串联的想法。\n\n".repeat(63)
+    );
+    ui.with_editor(|a| a.set_value(long.clone()));
+    wait(ui, "long draft", || {
+        ui.edit().is_some_and(|a| a.value() == long)
+    })
+    .await?;
+    ui.with_editor(|a| a.go_to_line(128));
+    timer(Duration::from_millis(120)).await;
+    // SAFETY: only scroll the isolated fixture's active draft.
+    if !run_on_main_thread(|| unsafe { paper_editor_end() })
+        .await
+        .map_err(|e| e.to_string())?
+    {
+        return Err("长文滚到底部后没有显示引用区域".into());
+    }
+    inspect("refs-long-editor").await?;
+    ui.toggle_read();
+    wait(ui, "long book opens", || ui.spread.get().length > 1000).await?;
+    ui.reveal_text(ui.spread.get().length);
+    wait(ui, "last spread", || {
+        let s = ui.spread.get();
+        s.end == s.length && s.number > 1
+    })
+    .await?;
+    inspect("refs-long-last").await?;
+    click("refs-out").await?;
+    click("refs-count-0").await?;
+    inspect("refs-last-expanded").await?;
+    click("refs-title-0").await?;
+    wait(ui, "jump on last spread", || {
+        ui.data.with(|m| m.path() == "README.md") && ui.spread.get().number > 0
+    })
+    .await?;
+    ui.toggle_read();
+    ui.with_editor(|a| a.set_value("[第一处](失效.md) 和 [第二处](失效.md)".into()));
+    wait(ui, "repeat broken link", || {
+        ui.edit().is_some_and(|a| a.value().starts_with("[第一处]"))
+    })
+    .await?;
+    ui.toggle_read();
+    wait(ui, "reading with repeated broken links", || {
+        ui.spread.get().number == 1
+    })
+    .await?;
+    // SAFETY: invoke the fixture's own text delegate using the second link's attribute.
+    if !run_on_main_thread(|| unsafe { paper_click_book_link(&NSString::from_str("第二处")) })
+        .await
+        .map_err(|e| e.to_string())?
+    {
+        return Err("分页试读未呈现第二条链接".into());
+    }
+    fill("article-query", "费曼").await?;
+    click("article-choice-0").await?;
+    wait(ui, "repair second occurrence from reader", || {
+        ui.edit()
+            .is_some_and(|a| a.value() == "[第一处](失效.md) 和 [第二处](费曼学习法.md)")
     })
     .await?;
     Ok(())

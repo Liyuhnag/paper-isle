@@ -19,6 +19,10 @@ struct Hooks {
     focus: unsafe extern "C" fn(&NSView) -> bool,
 }
 unsafe extern "C" {
+    fn paper_references_create(ctx: *const c_void, callback: Emit) -> *mut NSView;
+    fn paper_references_detach(v: &NSView);
+    fn paper_references_command(v: &NSView, name: &NSString, data: &NSData);
+    fn paper_references_focus(v: &NSView) -> bool;
     fn paper_editor_create(ctx: *const c_void, callback: Emit) -> *mut NSView;
     fn paper_book_create(ctx: *const c_void, callback: Emit) -> *mut NSView;
     fn paper_book_detach(v: &NSView);
@@ -51,6 +55,15 @@ pub fn register(components: &Components) {
                 detach: paper_editor_detach,
                 command: paper_editor_command,
                 focus: paper_editor_focus,
+            },
+        ),
+        (
+            "paper.references",
+            Hooks {
+                create: paper_references_create,
+                detach: paper_references_detach,
+                command: paper_references_command,
+                focus: paper_references_focus,
             },
         ),
         (
