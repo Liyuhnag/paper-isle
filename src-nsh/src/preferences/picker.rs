@@ -1,6 +1,6 @@
 // Appearance options are part of the settings surface so that we can render
 // the actual typefaces and palette colors, including in dark mode.
-use super::{FONTS, THEMES, apply_theme, export_theme};
+use super::{FONTS, THEMES, apply_theme, export_theme, font_options};
 use crate::{ui::*, workspace::Ui};
 use nsh_core::prelude::*;
 use serde_json::Value;
@@ -219,7 +219,7 @@ impl Choice {
 pub fn menu(ui: Ui, kind: Picker, right: f32, top: f32) -> View {
     let (choices, selected) = match kind {
         Picker::Font => {
-            let mut choices = FONTS
+            let mut choices = font_options(crate::text_host::installed_fonts())
                 .into_iter()
                 .map(|(name, family)| Choice::Font(name.into(), family.into()))
                 .collect::<Vec<_>>();

@@ -1,6 +1,13 @@
 #import <AppKit/AppKit.h>
+#import <CoreText/CoreText.h>
 #import <QuartzCore/QuartzCore.h>
 #import "Writing.h"
+
+// Enumerate visible families without matching a named face. Matching an
+// optional macOS font can request its download while laying out a preview.
+NSArray<NSString *> *paper_font_families(void) NS_RETURNS_RETAINED {
+    return CFBridgingRelease(CTFontManagerCopyAvailableFontFamilyNames());
+}
 
 // AppKit owns input, marked text, selection, drag tracking and undo. NSH
 // supplies ranges parsed from exactly the string being displayed. Hiding

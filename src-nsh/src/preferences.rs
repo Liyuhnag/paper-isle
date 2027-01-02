@@ -31,6 +31,15 @@ const FONTS: [(&str, &str); 4] = [
     ("楷体", "Kaiti SC"),
 ];
 
+// The first two entries are the bundled face and the system default.
+// Filter before constructing any preview text, not just on selection.
+pub fn font_options(installed: impl Fn(&str) -> bool) -> Vec<(&'static str, &'static str)> {
+    FONTS
+        .into_iter()
+        .filter(|&(_, family)| matches!(family, "" | "PingFang SC") || installed(family))
+        .collect()
+}
+
 #[derive(Clone, Copy)]
 pub struct Nav {
     pub expanded: Signal<Option<Kind>>,
@@ -953,4 +962,20 @@ pub fn page(ui: Ui) -> View {
                         ),
                 ),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn font_previews_only_offer_installed_system_families() {
+        let guaranteed = [("霞鹜文楷", ""), ("系统默认", "PingFang SC")];
+        assert_eq!(font_options(|_| false), guaranteed);
+        for optional in [("宋体", "Songti SC"), ("楷体", "Kaiti SC")] {
+            let choices = font_options(|family| family == optional.1);
+            assert_eq!(choices, [guaranteed[0], guaranteed[1], optional]);
+        }
+        assert_eq!(font_options(|_| true), FONTS);
+    }
 }

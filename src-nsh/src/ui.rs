@@ -1511,8 +1511,16 @@ impl Ui {
                 self.wenkai().await?
             } else {
                 match requested.as_str() {
-                    "" => "PingFang SC".to_string(),
-                    "Songti SC" | "Kaiti SC" | "PingFang SC" => requested.clone(),
+                    "" | "PingFang SC" => "PingFang SC".to_string(),
+                    "Songti SC" | "Kaiti SC" => {
+                        // Preserve the preference if a system font was removed.
+                        let installed = crate::text_host::installed_fonts();
+                        if installed(&requested) {
+                            requested.clone()
+                        } else {
+                            "PingFang SC".to_string()
+                        }
+                    }
                     _ => self.imported_font().await?,
                 }
             };

@@ -17,5 +17,6 @@ fn main() {
         .file("mac/Book.m")
         .flag("-fobjc-arc")
         .compile("paper_reader");
+    println!("cargo:rustc-link-lib=framework=CoreText");
     println!("cargo:rustc-link-lib=framework=PDFKit");
 }

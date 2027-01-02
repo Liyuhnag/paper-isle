@@ -4,7 +4,7 @@ use nsh_platform_macos::{
     ComponentContext, Components, FocusDirection, NativeComponent,
     objc2::rc::Retained,
     objc2_app_kit::NSView,
-    objc2_foundation::{NSData, NSString},
+    objc2_foundation::{NSArray, NSData, NSString},
 };
 use serde_json::Value;
 use std::{ffi::c_void, rc::Rc};
@@ -19,6 +19,7 @@ struct Hooks {
     focus: unsafe extern "C" fn(&NSView) -> bool,
 }
 unsafe extern "C" {
+    fn paper_font_families() -> *mut NSArray<NSString>;
     fn paper_editor_create(ctx: *const c_void, callback: Emit) -> *mut NSView;
     fn paper_book_create(ctx: *const c_void, callback: Emit) -> *mut NSView;
     fn paper_book_detach(v: &NSView);
@@ -27,6 +28,16 @@ unsafe extern "C" {
     fn paper_editor_detach(v: &NSView);
     fn paper_editor_command(v: &NSView, name: &NSString, data: &NSData);
     fn paper_editor_focus(v: &NSView) -> bool;
+}
+
+pub fn installed_fonts() -> impl Fn(&str) -> bool {
+    // SAFETY: the bridge transfers Core Text's retained array of family names.
+    let names = unsafe { Retained::from_raw(paper_font_families()) };
+    move |family| {
+        names
+            .as_ref()
+            .is_some_and(|all| all.containsObject(&NSString::from_str(family)))
+    }
 }
 
 struct TextHost {

@@ -202,29 +202,44 @@ async fn appearance_picker(ui: Ui) -> Result<(), String> {
     })
     .await?;
     let open = |picker| matches!(ui.sheet.get(), Sheet::Appearance(kind, ..) if kind == picker);
+    let wenkai = ui.font.get();
+    let fonts = crate::preferences::font_options(crate::text_host::installed_fonts());
+    eprintln!("Testing font picker with {fonts:?}");
     click("font-picker").await?;
     wait(ui, "font samples", || open(Picker::Font)).await?;
     inspect("font-menu").await?;
-    click("font-option-2").await?;
-    wait(ui, "Songti selected", || {
-        ui.font.get() == "Songti SC" && ui.sheet.get() == Sheet::None
+    click("font-option-1").await?;
+    wait(ui, "system font selected", || {
+        ui.font.get() == "PingFang SC" && ui.sheet.get() == Sheet::None
     })
     .await?;
-    inspect("font-songti").await?;
-    click("font-picker").await?;
-    wait(ui, "change font by keyboard", || open(Picker::Font)).await?;
-    press_key("\u{f701}", 125, false).await?;
-    timer(Duration::from_millis(80)).await;
-    press_key("\r", 36, false).await?;
-    wait(ui, "Kaiti selected", || {
-        ui.font.get() == "Kaiti SC" && ui.sheet.get() == Sheet::None
-    })
-    .await?;
+
+    // Exercise every installed optional family and wrap back to WenKai.
+    // Even a clean Mac with neither optional font tests both mouse and keyboard.
+    for &(_, family) in fonts[2..].iter().chain(&fonts[..1]) {
+        let expected = if family.is_empty() {
+            wenkai.as_str()
+        } else {
+            family
+        };
+        click("font-picker").await?;
+        wait(ui, "change font by keyboard", || open(Picker::Font)).await?;
+        press_key("\u{f701}", 125, false).await?;
+        timer(Duration::from_millis(80)).await;
+        press_key("\r", 36, false).await?;
+        wait(ui, "keyboard font selection", || {
+            ui.font.get() == expected && ui.sheet.get() == Sheet::None
+        })
+        .await?;
+        if family == "Songti SC" {
+            inspect("font-songti").await?;
+        }
+    }
     click("font-picker").await?;
     wait(ui, "escape from font picker", || open(Picker::Font)).await?;
     press_key("\u{1b}", 53, false).await?;
     wait(ui, "escape keeps settings", || {
-        ui.settings.get() && ui.sheet.get() == Sheet::None && ui.font.get() == "Kaiti SC"
+        ui.settings.get() && ui.sheet.get() == Sheet::None && ui.font.get() == wenkai
     })
     .await?;
     ui.change_dark(true);
@@ -643,10 +658,9 @@ async fn writing(ui: Ui) -> Result<(), String> {
     ui.source.set(false);
     ui.toggle_split();
     wait(ui, "split rendered", || ui.reader.node().is_some()).await?;
+    // Resolve and click each footnote before switching themes. The change
+    // asynchronously recreates the preview spans and the TextKit leaves.
     inspect("writing-split").await?;
-    ui.change_dark(true);
-    inspect("writing-split-dark").await?;
-    ui.change_dark(false);
     click("writing-preview-note").await?;
     wait(ui, "preview footnote in place", || {
         matches!(ui.sheet.get(), Sheet::Extension(Panel::Read(..)))
@@ -654,16 +668,15 @@ async fn writing(ui: Ui) -> Result<(), String> {
     .await?;
     inspect("writing-preview-note").await?;
     click("note-close").await?;
+    ui.change_dark(true);
+    inspect("writing-split-dark").await?;
+    ui.change_dark(false);
     ui.toggle_read();
     wait(ui, "read draft", || {
         ui.spread.get().number == 1 && ui.book.node().is_some()
     })
     .await?;
     inspect("writing-book").await?;
-    ui.change_dark(true);
-    inspect("writing-book-dark").await?;
-    ui.change_dark(false);
-    timer(Duration::from_millis(200)).await;
     let before = ui.spread.get();
     click("writing-book-note").await?;
     wait(ui, "read footnote in place", || {
@@ -675,6 +688,9 @@ async fn writing(ui: Ui) -> Result<(), String> {
     if ui.spread.get() != before {
         return Err("查看脚注改变了阅读位置".into());
     }
+    ui.change_dark(true);
+    inspect("writing-book-dark").await?;
+    ui.change_dark(false);
     ui.toggle_read();
     ui.toggle_split();
     wait(ui, "view round trip", || {
