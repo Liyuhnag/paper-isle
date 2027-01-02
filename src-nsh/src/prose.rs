@@ -9,7 +9,7 @@ use crate::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use nsh_base::editor::*;
 use nsh_core::prelude::*;
-use pulldown_cmark::{Event as Md, Options, Parser, Tag};
+use pulldown_cmark::{Event as Md, Parser, Tag};
 use serde_json::{Value, json};
 use std::rc::Rc;
 use uuid::Uuid;
@@ -26,12 +26,9 @@ fn parse(body: &str) -> Value {
         offset += c.len_utf16() as u32
     }
     cols[body.len()] = offset;
-    for (event, range) in Parser::new_ext(
-        body,
-        Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS,
-    )
-    .into_offset_iter()
-    {
+    let mut syntax = crate::extensions::Syntax::default();
+    for (event, range) in Parser::new_ext(body, crate::extensions::OPTIONS).into_offset_iter() {
+        syntax.observe(body, &event, range.clone());
         let raw = body[range.clone()].trim_end_matches('\n');
         let mut extra = Value::Null;
         let tag = match event {
@@ -83,14 +80,23 @@ fn parse(body: &str) -> Value {
             extra
         ]));
     }
+    syntax.finish(body);
+    let old_len = styles.len();
+    syntax.spans(body, &cols, &mut styles);
+    if old_len != styles.len() {
+        styles.sort_by_key(|s| s[1].as_u64());
+    }
     json!({"body":body,"spans":styles})
 }
 
 pub fn article(ui: Ui, id: Uuid, initial: String) -> View {
     let style = computed(move || {
-        ui.body.get();
-        ui.data
-            .with(|m| parse(m.doc().filter(|d| d.id == id).map_or("", |d| &d.text)))
+        let revision = ui.body.get();
+        let mut doc = ui
+            .data
+            .with(|m| parse(m.doc().filter(|d| d.id == id).map_or("", |d| &d.text)));
+        doc["revision"] = json!(revision);
+        doc
     });
     let images = computed(move || {
         style.with(|spec| {
@@ -187,6 +193,7 @@ fn dispatch(ui: Ui, id: Uuid, identity: &str, e: &NativeEvent) {
                 ui.follow(url.to_string())
             }
         }
+        "extension" => crate::extensions::panel::activate(ui, v),
         "grid" => table::activate(ui, v),
         "notice" => ui.message(v.as_str().unwrap_or_default()),
         "language" => {
@@ -393,7 +400,7 @@ impl Handle {
 }
 
 pub fn specimen(ui: Ui) -> View {
-    let body = "# 山野徒步手记\n## 环湖路线\n**六月的第一场雨**刚停，*湖面还浮着一层薄雾*。我们 ~~07:30~~ 08:00 出发，沿着 `lake.gpx` 行进。\n\n> 把周末交给山野，去听风穿过松林的声音。";
+    let body = "# 山野徒步手记\n## 环湖路线\n**六月的第一场雨**刚停，*湖面还浮着一层薄雾*。我们 ~~07:30~~ 08:00 出发，沿着 `lake.gpx` 行进。\n\n> [!TIP]\n> 把周末交给山野，去听风穿过松林的声音。";
     view().w_full().h(px(324.)).mt(px(8.)).pointer_events(PointerEvents::None)
         .child(native(NAME).size_full().prop("initial",json!(["specimen",body])).prop("document",parse(body))
             .prop("appearance",move||json!({"size":ui.size.get(),"theme":ui.theme.get(),"font":ui.font.get(),"preview":true,"dark":ui.night.get(),"custom":ui.custom.get(),"read":true})))
@@ -408,6 +415,30 @@ mod tests {
         let attrs = parse(raw);
         assert_eq!(attrs["body"], raw);
         assert_eq!(attrs["spans"][0], json!(["bold", 3, 6, null]));
+    }
+
+    #[test]
+    fn writing_spans_use_the_same_indices_as_reading() {
+        let raw =
+            "🌊==海==[^注]又见[^注]和[^缺]。\n\n> [!CAUTION]\n> 注意\n\n[^a]: 旧稿\n\n[^注]: 原文";
+        let doc = parse(raw);
+        let spans = doc["spans"].as_array().unwrap();
+        assert_eq!(doc["body"], raw);
+        assert!(spans.contains(&json!(["highlight", 2, 5, null])));
+        assert!(spans.contains(&json!(["reference", 7, 4, 1])));
+        assert!(spans.contains(&json!(["reference", 13, 4, 1])));
+        assert_eq!(spans.iter().filter(|s| s[0] == "reference").count(), 2);
+        assert!(
+            spans
+                .iter()
+                .any(|s| s[0] == "callout" && s[3]["title"] == "慎重")
+        );
+        let numbers = spans
+            .iter()
+            .filter(|s| s[0] == "definition")
+            .map(|s| &s[3]["number"])
+            .collect::<Vec<_>>();
+        assert_eq!(numbers, [&Value::Null, &json!(1)]);
     }
 
     #[test]

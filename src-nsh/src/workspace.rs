@@ -115,7 +115,7 @@ pub struct Ui {
     pub read_columns: Signal<usize>,
     pub quiet: Signal<bool>,
     pub writing: Stored<Option<crate::reader::WritingState>>,
-    pub selection_rect: Signal<Option<(f32, f32)>>,
+    pub selection_rect: Signal<Option<(f32, f32, f32)>>,
     pub read_size: Signal<f32>,
     pub read_width: Signal<f32>,
     pub read_leading: Signal<f32>,
@@ -136,6 +136,8 @@ pub struct Ui {
     pub closing: Signal<bool>,
     pub save_generation: Stored<u64>,
     pub font: Signal<String>,
+    pub wenkai_family: Stored<Option<String>>,
+    pub imported_family: Stored<Option<String>>,
 }
 
 #[component]
@@ -214,6 +216,8 @@ pub fn Workspace() -> impl IntoElement {
         closing: signal(false),
         save_generation: stored(0),
         font: signal("PingFang SC".into()),
+        wenkai_family: stored(None),
+        imported_family: stored(None),
     };
     spawn(async move {
         while let Some(id) = rx.recv().await {

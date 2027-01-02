@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
+#import <PDFKit/PDFKit.h>
 
 static bool containsWebView(NSView *view) {
     if ([NSStringFromClass(view.class) containsString:@"WebView"])
@@ -83,6 +84,36 @@ static NSView *findView(NSView *root, Class type, NSString *title) {
     return nil;
 }
 
+// Compare actual glyph baselines to the clickable title on the first line.
+// The fixture ends without a newline to exercise TextKit's final paragraph.
+bool paper_callouts_aligned(void) {
+    NSTextView *v = (NSTextView *)findView(appWindow().contentView, NSClassFromString(@"PaperText"), nil);
+    NSLayoutManager *lm = v.layoutManager;
+    NSUInteger checked = 0;
+    for (NSDictionary *item in [v valueForKey:@"ornaments"]) {
+        if (![item[@"kind"] isEqual:@"callout"])
+            continue;
+        NSUInteger start = [item[@"pos"] unsignedIntegerValue];
+        NSUInteger content = NSMaxRange([v.string lineRangeForRange:NSMakeRange(start, 0)]) + 2;
+        if (content >= v.string.length)
+            return false;
+        NSFont *font = [v.textStorage attribute:NSFontAttributeName atIndex:content effectiveRange:NULL];
+        NSUInteger g = [lm glyphIndexForCharacterAtIndex:content];
+        NSRect line = [lm lineFragmentRectForGlyphAtIndex:g effectiveRange:NULL];
+        NSRect title = [item[@"rect"] rectValue];
+        NSRect panel = [item[@"panel"] rectValue];
+        CGFloat body = NSMinY(line) + v.textContainerOrigin.y + [lm locationForGlyphAtIndex:g].y;
+        CGFloat center =
+            body - [lm defaultBaselineOffsetForFont:font] + [lm defaultLineHeightForFont:font] / 2;
+        NSFont *label = item[@"font"];
+        if (font.pointSize != MAX(12, label.pointSize - 1) || fabs(center - NSMidY(title)) > 1 ||
+            NSHeight(panel) + 1 < [item[@"rowHeight"] doubleValue])
+            return false;
+        checked++;
+    }
+    return checked == 5;
+}
+
 bool paper_dialog(NSString *name, NSString *choice) {
     NSWindow *sheet = appWindow().attachedSheet;
     if (!sheet)
@@ -135,12 +166,58 @@ void paper_park_mouse(void) {
     [NSApp sendEvent:e];
 }
 
+// Ask NSH for the actual onscreen bounds of a link in a rendered text span.
+// This works across fonts, line wrapping, and changes to the preview width.
+static NSRect noteLinkFrame(id root) {
+    if (![root respondsToSelector:@selector(accessibilityChildren)])
+        return NSZeroRect;
+    for (id child in [root accessibilityChildren]) {
+        if ([[child accessibilityRole] isEqual:NSAccessibilityLinkRole] &&
+            [[child accessibilityLabel] isEqual:@"1"])
+            return [child accessibilityFrame];
+        NSRect rect = noteLinkFrame(child);
+        if (!NSIsEmptyRect(rect))
+            return rect;
+    }
+    return NSZeroRect;
+}
+
 bool paper_click(NSString *identifier) {
     NSWindow *window = appWindow();
     NSView *item = findId(window.contentView, identifier);
-    if (!item || item.isHiddenOrHasHiddenAncestor)
+    NSRect target = item.bounds;
+    if ([identifier isEqual:@"writing-reference"] || [identifier isEqual:@"writing-title"]) {
+        item = findView(window.contentView, NSClassFromString(@"PaperText"), nil);
+        NSString *kind = [identifier isEqual:@"writing-reference"] ? @"reference" : @"callout";
+        for (NSDictionary *o in [item valueForKey:@"ornaments"]) {
+            if ([o[@"kind"] isEqual:kind]) {
+                target = [o[@"rect"] rectValue];
+                if ([kind isEqual:@"callout"])
+                    target.size.width = MIN(100, target.size.width);
+                break;
+            }
+        }
+    } else if ([identifier isEqual:@"writing-preview-note"]) {
+        item = window.contentView;
+        NSRect rect = noteLinkFrame(findId(item, @"reader") ?: item);
+        if (!NSIsEmptyRect(rect))
+            target = [item convertRect:[window convertRectFromScreen:rect] fromView:nil];
+    } else if ([identifier isEqual:@"writing-book-note"]) {
+        NSTextView *v = (NSTextView *)findView(window.contentView, NSClassFromString(@"PaperLeaf"), nil);
+        item = v;
+        NSLayoutManager *lm = v.layoutManager;
+        for (NSUInteger i = 0; i < v.string.length; i++) {
+            if (![v.textStorage attribute:@"PaperFootnote" atIndex:i effectiveRange:NULL])
+                continue;
+            target = [lm boundingRectForGlyphRange:[lm glyphRangeForCharacterRange:NSMakeRange(i, 1)
+                                                              actualCharacterRange:NULL]
+                                   inTextContainer:v.textContainer];
+            break;
+        }
+    }
+    if (!item || item.isHiddenOrHasHiddenAncestor || NSIsEmptyRect(target))
         return false;
-    NSPoint location = [item convertPoint:NSMakePoint(NSMidX(item.bounds), NSMidY(item.bounds)) toView:nil];
+    NSPoint location = [item convertPoint:NSMakePoint(NSMidX(target), NSMidY(target)) toView:nil];
     if (!NSPointInRect([window.contentView convertPoint:location fromView:nil], window.contentView.bounds))
         return false;
     for (NSNumber *type in
@@ -178,8 +255,17 @@ void paper_resize_fixture(double width, double height) {
 bool paper_select_excerpt(NSString *token) {
     NSWindow *window = appWindow();
     NSTextView *leaf = (NSTextView *)findView(window.contentView, NSClassFromString(@"PaperLeaf"), nil);
-    if (!leaf)
-        return false;
+    if (!leaf || leaf.isHiddenOrHasHiddenAncestor) {
+        PDFView *pdf = (PDFView *)findView(window.contentView, NSClassFromString(@"PaperReader"), nil);
+        PDFPage *page = pdf.currentPage;
+        if (!page)
+            return false;
+        NSRange match = [page.string rangeOfString:token];
+        if (match.location == NSNotFound)
+            return false;
+        pdf.currentSelection = [page selectionForRange:match];
+        return pdf.currentSelection.string.length > 0;
+    }
     NSRange range = [leaf.string rangeOfString:token];
     if (range.location == NSNotFound)
         return false;

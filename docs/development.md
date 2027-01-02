@@ -87,7 +87,13 @@ npm run desktop:smoke
 
 原生窗口测试还会点击设置目录、修改触发符和简写、输入自定义提示词、开关拼音检索和助手、切换布局，并核对实际写入的图片路径。测试构建使用内存中的存储配置，避免访问日常使用的钥匙串。
 
+只验证高亮、脚注和提示块时运行 `PAPER_ISLE_WRITING_ONLY=1 npm run desktop:smoke`。测试在临时文稿中操作选区和斜杠命令，检查脚注插入、撤销、弹窗、删除角标、提示块转换以及保存后源码和换行符的一致性。即时编辑、并排预览和分页阅读均有明暗两套截图。
+
+运行 `PAPER_ISLE_APPEARANCE_ONLY=1 npm run desktop:smoke` 可一并检查字体和主题菜单。测试覆盖明暗模式、窄窗口、鼠标选择、方向键和回车切换、Esc 关闭，以及不同字号下提示块的文字对齐。
+
 只验证书页时运行 `PAPER_ISLE_BOOK_ONLY=1 npm run desktop:smoke`。测试以临时文稿检查双栏和单栏重排、原生选区、翻页边界、划线定位、书签和返回创意模式。设置 `PAPER_ISLE_SMOKE_CAPTURES` 为已有目录的绝对路径即可保存各步骤的原生截图。
+
+运行 `PAPER_ISLE_NOTES_ONLY=1 npm run desktop:smoke` 可在 Markdown 和 PDF 里检查三种摘录样式。测试还会更换标记、添加和修改想法、筛选并删除书签、定位原文，核对本机笔记和原稿。
 
 运行 `PAPER_ISLE_SHELF_ONLY=1 npm run desktop:smoke` 可验证左上角模式菜单、无项目进入书城、检索和收藏、四种格式的批量导入、书签和续读、草稿加入书架及切回后的撤销。测试在临时目录直接向导入处理程序提供路径，无需操作系统文件选择器。
 

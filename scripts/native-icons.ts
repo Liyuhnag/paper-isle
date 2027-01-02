@@ -10,6 +10,11 @@ const names = [
   'KeyRound',
   'PlugZap',
   'CircleAlert',
+  'Info',
+  'Lightbulb',
+  'Star',
+  'TriangleAlert',
+  'OctagonAlert',
   'CircleCheck',
   'Logo',
   'Plane',
@@ -82,6 +87,8 @@ const names = [
   'Undo2',
   'Redo2',
   'Highlighter',
+  'Underline',
+  'UnderlineWave',
   'NotebookPen',
   'MessageSquare',
   'Quote',
@@ -139,7 +146,7 @@ const names = [
 const root = new URL('../src-nsh/', import.meta.url)
 const art: Record<string, string> = {}
 for (const name of names) {
-  if (name === 'Logo' || name === 'Plane' || name === 'Codex') {
+  if (name === 'Logo' || name === 'Plane' || name === 'Codex' || name === 'UnderlineWave') {
     art[name] = (await readFile(new URL('icons/' + name + '.svg', root), 'utf8')).trim()
     continue
   }

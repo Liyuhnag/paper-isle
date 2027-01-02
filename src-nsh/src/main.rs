@@ -3,6 +3,7 @@ mod assistant;
 mod book;
 mod command_settings;
 mod editor;
+mod extensions;
 mod files;
 mod image_settings;
 mod model;

@@ -9,11 +9,14 @@ fn main() {
     println!("cargo:rerun-if-changed=mac/Reader.m");
     println!("cargo:rerun-if-changed=mac/Editor.m");
     println!("cargo:rerun-if-changed=mac/Book.m");
+    println!("cargo:rerun-if-changed=mac/Writing.h");
+    println!("cargo:rerun-if-changed=mac/ReadingMarks.h");
     cc::Build::new()
         .file("mac/Reader.m")
         .file("mac/Editor.m")
         .file("mac/Book.m")
         .flag("-fobjc-arc")
         .compile("paper_reader");
+    println!("cargo:rustc-link-lib=framework=CoreText");
     println!("cargo:rustc-link-lib=framework=PDFKit");
 }

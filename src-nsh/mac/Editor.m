@@ -1,5 +1,13 @@
 #import <AppKit/AppKit.h>
+#import <CoreText/CoreText.h>
 #import <QuartzCore/QuartzCore.h>
+#import "Writing.h"
+
+// Enumerate visible families without matching a named face. Matching an
+// optional macOS font can request its download while laying out a preview.
+NSArray<NSString *> *paper_font_families(void) NS_RETURNS_RETAINED {
+    return CFBridgingRelease(CTFontManagerCopyAvailableFontFamilyNames());
+}
 
 // AppKit owns input, marked text, selection, drag tracking and undo. NSH
 // supplies ranges parsed from exactly the string being displayed. Hiding
@@ -346,6 +354,45 @@ static NSString *escapedCell(NSString *value) {
         p.y = root.bounds.size.height - p.y;
     return p;
 }
+- (void)openExtension:(NSString *)action
+                   at:(NSRange)range
+                typed:(BOOL)typed
+                point:(NSPoint)point
+               number:(NSNumber *)number {
+    if (!self.editable || self.hasMarkedText || ![_parsed[@"body"] isEqual:self.string])
+        return;
+    [self cancelSuggestion];
+    NSPoint p = [self pagePosition:point];
+    [self send:@"extension"
+        payload:@{
+            @"action" : action,
+            @"revision" : _parsed[@"revision"],
+            @"typed" : @(typed),
+            @"start" : @(range.location),
+            @"length" : @(range.length),
+            @"number" : number ?: @0,
+            @"x" : @(MAX(0, round(p.x))),
+            @"y" : @(MAX(0, round(p.y)) + 5)
+        }];
+}
+- (void)requestExtension:(NSDictionary *)request {
+    NSString *query = [request[@"query"] isKindOfClass:NSString.class] ? request[@"query"] : nil;
+    if (query && ![self matchesQuery:query])
+        return;
+    NSRange r = query ? _completion : self.selectedRange;
+    if (NSMaxRange(r) > self.string.length)
+        return;
+    NSRect caret = [self.layoutManager extraLineFragmentRect];
+    if (self.string.length && (r.location < self.string.length || NSIsEmptyRect(caret))) {
+        NSUInteger i =
+            [self.layoutManager glyphIndexForCharacterAtIndex:MIN(r.location, self.string.length - 1)];
+        caret = [self.layoutManager boundingRectForGlyphRange:NSMakeRange(i, 1)
+                                              inTextContainer:self.textContainer];
+    }
+    NSPoint p =
+        NSMakePoint(self.textContainerOrigin.x + NSMinX(caret), self.textContainerOrigin.y + NSMaxY(caret));
+    [self openExtension:request[@"action"] at:r typed:query != nil point:p number:nil];
+}
 - (void)suggest:(NSString *)query typing:(BOOL)typing {
     NSUInteger idx = [self.layoutManager glyphIndexForCharacterAtIndex:_completion.location];
     NSRect line = [self.layoutManager lineFragmentRectForGlyphAtIndex:idx effectiveRange:NULL];
@@ -406,15 +453,62 @@ static NSString *escapedCell(NSString *value) {
             return;
         }
     }
+    // A displayed reference is one editing unit, including repeated references
+    // with the same number. Backspace must never leave a dangling "[^id".
+    if (self.editable && !manual && !self.hasMarkedText && (event.keyCode == 51 || event.keyCode == 117)) {
+        NSRange deletion = self.selectedRange;
+        if (!deletion.length && (event.keyCode != 51 || deletion.location)) {
+            if (event.keyCode == 51)
+                deletion.location--;
+            deletion.length = 1;
+        }
+        BOOL reference = NO;
+        for (NSDictionary *o in _ornaments) {
+            if (![o[@"kind"] isEqual:@"reference"])
+                continue;
+            NSRange r = [o[@"range"] rangeValue];
+            if (NSIntersectionRange(r, deletion).length) {
+                deletion = NSUnionRange(deletion, r);
+                reference = YES;
+            }
+        }
+        if (reference && [_parsed[@"body"] isEqual:self.string]) {
+            [self write:@"" range:deletion];
+            return;
+        }
+    }
     _deleting = event.keyCode == 51 || event.keyCode == 117;
     [super keyDown:event];
     _deleting = NO;
+}
+- (void)resetCursorRects {
+    [super resetCursorRects];
+    for (NSDictionary *o in _ornaments)
+        if ([o[@"kind"] isEqual:@"reference"] || [o[@"kind"] isEqual:@"callout"])
+            [self addCursorRect:[o[@"rect"] rectValue] cursor:NSCursor.pointingHandCursor];
+}
+- (BOOL)acceptsFirstMouse:(NSEvent *)event {
+    NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
+    for (NSDictionary *o in _ornaments)
+        if (([o[@"kind"] isEqual:@"reference"] || [o[@"kind"] isEqual:@"callout"]) &&
+            NSPointInRect(p, [o[@"rect"] rectValue]))
+            return YES;
+    return [super acceptsFirstMouse:event];
 }
 - (void)mouseDown:(NSEvent *)e {
     [self cancelSuggestion];
     [self send:@"cancel" payload:@{}];
     NSPoint point = [self convertPoint:e.locationInWindow fromView:nil];
     for (NSDictionary *o in _ornaments) {
+        if (([o[@"kind"] isEqual:@"reference"] || [o[@"kind"] isEqual:@"callout"]) &&
+            NSPointInRect(point, [o[@"rect"] rectValue])) {
+            [self openExtension:o[@"number"] ? @"footnote" : @"callout"
+                             at:[o[@"range"] rangeValue]
+                          typed:NO
+                          point:NSMakePoint(NSMinX([o[@"rect"] rectValue]), NSMaxY([o[@"rect"] rectValue]))
+                         number:o[@"number"]];
+            return;
+        }
         if ([o[@"kind"] isEqual:@"code"] && NSPointInRect(point, [o[@"rect"] rectValue])) {
             NSRect header = [o[@"rect"] rectValue];
             if (point.x > NSMaxX(header) - 66 && point.x < NSMaxX(header) - 32) {
@@ -728,6 +822,10 @@ static const CGFloat inlinePadding = .38;
 // Paint beneath the native selection, composition underline and caret.
 - (void)drawViewBackgroundInRect:(NSRect)dirty {
     [super drawViewBackgroundInRect:dirty];
+    for (NSDictionary *o in _ornaments) {
+        if ([o[@"kind"] isEqual:@"callout"] && NSIntersectsRect(dirty, [o[@"panel"] rectValue]))
+            paperCallout([o[@"panel"] rectValue], paperTint(o[@"style"], [_config[@"dark"] boolValue]));
+    }
     if (!_inlineBoxes.count)
         return;
     [NSGraphicsContext saveGraphicsState];
@@ -773,12 +871,7 @@ static const CGFloat inlinePadding = .38;
     _pageWidth = MAX(20, width - 2 * round(margin));
     self.textContainer.containerSize = NSMakeSize(_pageWidth, CGFLOAT_MAX);
     self.textContainer.lineFragmentPadding = 0;
-    NSString *family = [_config[@"font"] componentsSeparatedByString:@", "].lastObject;
-    NSFont *font = [NSFont fontWithName:family size:base];
-    if (!font && [family containsString:@"WenKai"])
-        font = [NSFont fontWithName:@"LXGWWenKai-Regular" size:base];
-    if (!font)
-        font = [NSFont systemFontOfSize:base];
+    NSFont *font = paperDocumentFont(_config[@"font"], base);
     if (source)
         font = [NSFont monospacedSystemFontOfSize:base * 0.87 weight:NSFontWeightRegular];
     CGFloat leading = source ? 1.65 : theme == 3 ? 2 : theme == 2 ? 1.75 : 1.9;
@@ -808,6 +901,8 @@ static const CGFloat inlinePadding = .38;
         if ([s[0] isEqual:@"code"] || [s[0] isEqual:@"h"] || [s[0] isEqual:@"rule"] ||
             [s[0] isEqual:@"grid"])
             blocks[@(r.location)] = s;
+        if ([s[0] isEqual:@"callout"] || [s[0] isEqual:@"definition"])
+            blocks[@([body lineRangeForRange:r].location)] = s;
         if ([s[0] isEqual:@"image"] && [body lineRangeForRange:r].location == r.location) {
             NSImage *img = _assets[s[3][0]];
             if (img && img.size.width > 0 && img.size.height > 0)
@@ -821,6 +916,15 @@ static const CGFloat inlinePadding = .38;
                           {2, 1.5, 1.3, 1.16, 1.06, 1},
                           {1.95, 1.46, 1.28, 1.16, 1.08, 1}};
     NSUInteger codeEnd = 0, tableEnd = 0, codeLine = 0;
+    // Center each font's natural line box on the same axis. A fixed
+    // baseline offset would lift small fonts too far.
+    NSFont *calloutBody = [[NSFontManager sharedFontManager] convertFont:font
+                                                                  toSize:paperCalloutBodySize(base)];
+    CGFloat calloutLine = base * 1.7;
+    CGFloat calloutInset = base * .5;
+    CGFloat calloutLift = (calloutLine - [self.layoutManager defaultLineHeightForFont:calloutBody]) / 2;
+    NSUInteger calloutEnd = 0, definitionEnd = 0;
+    CGFloat noteIndent = 0;
     BOOL folded = NO;
     for (NSUInteger start = 0; start < body.length && !source; lineNumber++) {
         NSRange line = [body lineRangeForRange:NSMakeRange(start, 0)];
@@ -838,6 +942,8 @@ static const CGFloat inlinePadding = .38;
         CGFloat tracking = base * .015;
         NSColor *ink = _ink;
         CGFloat bold = 0;
+        CGFloat lift =
+            raw.length && ![kind isEqual:@"image"] && ![kind isEqual:@"grid"] ? (heading ? 5.7 : 6.3) : 0;
         NSUInteger hide = 0;
         if (start < tableEnd) {
             height = .1;
@@ -916,6 +1022,56 @@ static const CGFloat inlinePadding = .38;
                     @"length" : @(range.length)
                 }];
             }
+        } else if ([kind isEqual:@"callout"] || start < calloutEnd) {
+            if ([kind isEqual:@"callout"]) {
+                calloutEnd = NSMaxRange(span(s));
+                hide = range.length;
+                // The hidden source header doubles as top padding. The visible title
+                // and icon sit beside the first line of content.
+                height = end >= calloutEnd ? calloutLine + 2 * calloutInset : calloutInset;
+                [captions addObject:@{
+                    @"kind" : kind,
+                    @"pos" : @(start),
+                    @"style" : s[3],
+                    @"font" : font,
+                    @"rowHeight" : @(calloutLine + 2 * calloutInset),
+                    @"range" : [NSValue valueWithRange:span(s)]
+                }];
+            } else {
+                while (hide < raw.length && [raw characterAtIndex:hide] == ' ')
+                    hide++;
+                if (hide < raw.length && [raw characterAtIndex:hide] == '>') {
+                    hide++;
+                    if (hide < raw.length && [raw characterAtIndex:hide] == ' ')
+                        hide++;
+                } else {
+                    hide = 0;
+                }
+                height = range.length == hide && end < calloutEnd ? base * .65 : calloutLine;
+            }
+            face = calloutBody;
+            lift = calloutLift;
+            ps.firstLineHeadIndent = ps.headIndent = base * 4.6;
+            ps.tailIndent = -base * .85;
+            if (end >= calloutEnd && ![kind isEqual:@"callout"])
+                ps.paragraphSpacing = calloutInset;
+        } else if ([kind isEqual:@"definition"] || start < definitionEnd) {
+            if ([kind isEqual:@"definition"]) {
+                definitionEnd = NSMaxRange(span(s));
+                hide = span(s).location - start + [s[3][@"prefix"] unsignedIntegerValue];
+                id n = s[3][@"number"];
+                NSString *label = n == NSNull.null ? @"未引用" : [NSString stringWithFormat:@"%@.", n];
+                noteIndent =
+                    [label sizeWithAttributes:@{NSFontAttributeName : [NSFont systemFontOfSize:13]}].width +
+                    13;
+                [captions addObject:@{@"kind" : kind, @"pos" : @(start), @"label" : label}];
+            } else if ([raw hasPrefix:@"    "]) {
+                hide = 4;
+            }
+            ps.firstLineHeadIndent = ps.headIndent = noteIndent;
+            height = base * (raw.length ? 1.65 : .55);
+            face = [NSFont fontWithName:font.fontName size:base * .91] ?: font;
+            ink = _quote;
         } else if (!raw.length) {
             height = base * (previousHeading ? .60 : 1.03);
         } else if (heading) {
@@ -933,15 +1089,8 @@ static const CGFloat inlinePadding = .38;
             ps.paragraphSpacing = title ? 12 : .08 * sz;
             if (title)
                 ps.alignment = NSTextAlignmentCenter;
-            if (theme < 2 && level < 3) {
-                if (!title)
-                    ps.firstLineHeadIndent = ps.headIndent = level == 1 ? 32 : 20;
-                [captions addObject:@{
-                    @"kind" : title ? @"title" : @"subtitle",
-                    @"pos" : @(start),
-                    @"size" : @(sz)
-                }];
-            }
+            if (title)
+                [captions addObject:@{@"kind" : @"title", @"pos" : @(start)}];
             while (hide < raw.length && [raw characterAtIndex:hide] == '#')
                 hide++;
             if (hide && hide < raw.length && [raw characterAtIndex:hide] == ' ')
@@ -993,9 +1142,7 @@ static const CGFloat inlinePadding = .38;
             NSKernAttributeName : @(tracking),
             NSForegroundColorAttributeName : ink,
             NSStrokeWidthAttributeName : @(bold),
-            NSBaselineOffsetAttributeName :
-                @(raw.length && ![kind isEqual:@"image"] && ![kind isEqual:@"grid"] ? (heading ? 5.7 : 6.3)
-                                                                                    : 0)
+            NSBaselineOffsetAttributeName : @(lift)
         }
                          range:line];
         [self hide:NSMakeRange(start, MIN(hide, range.length))];
@@ -1007,7 +1154,26 @@ static const CGFloat inlinePadding = .38;
         if (!range.length || NSMaxRange(range) > body.length)
             continue;
         NSUInteger trim = 0;
-        if ([kind isEqual:@"bold"]) {
+        if ([kind isEqual:@"highlight"] && range.length > 4) {
+            trim = 2;
+            [storage addAttribute:NSBackgroundColorAttributeName
+                            value:paperHighlight([_config[@"dark"] boolValue])
+                            range:NSMakeRange(range.location + 2, range.length - 4)];
+        } else if ([kind isEqual:@"reference"]) {
+            [self hide:range];
+            NSFont *small = [NSFont systemFontOfSize:MAX(10, base * .7) weight:NSFontWeightSemibold];
+            CGFloat width =
+                [[s[3] stringValue] sizeWithAttributes:@{NSFontAttributeName : small}].width + 5;
+            [storage addAttribute:NSKernAttributeName value:@(width) range:NSMakeRange(range.location, 1)];
+            [captions addObject:@{
+                @"kind" : kind,
+                @"pos" : @(range.location),
+                @"number" : s[3],
+                @"font" : small,
+                @"width" : @(width),
+                @"range" : [NSValue valueWithRange:range]
+            }];
+        } else if ([kind isEqual:@"bold"]) {
             [storage addAttributes:@{
                 NSStrokeWidthAttributeName : @(-3.2),
                 NSForegroundColorAttributeName : _purple
@@ -1088,6 +1254,7 @@ static const CGFloat inlinePadding = .38;
         [self layoutInlineCode:range.rangeValue];
     for (NSDictionary *o in captions)
         [self place:o];
+    [self.window invalidateCursorRectsForView:self];
     _styling = NO;
     self.needsDisplay = YES;
 }
@@ -1103,7 +1270,35 @@ static const CGFloat inlinePadding = .38;
     box.size.width = _pageWidth;
     NSString *kind = o[@"kind"];
     CGFloat middle = NSMidY(box);
-    if ([kind isEqual:@"code"]) {
+    if ([kind isEqual:@"callout"]) {
+        NSRange r = [o[@"range"] rangeValue];
+        NSUInteger last = [lm glyphIndexForCharacterAtIndex:NSMaxRange(r) - 1];
+        NSRect end = [lm lineFragmentRectForGlyphAtIndex:last effectiveRange:NULL];
+        NSRect bg = box;
+        bg.size.height = NSMaxY(end) + self.textContainerOrigin.y - NSMinY(box);
+        // TextKit omits paragraphSpacing after the last paragraph of a file
+        // that has no final newline. Keep the same inset as an interior block.
+        if (NSMaxRange(r) == self.string.length) {
+            NSParagraphStyle *finalStyle = [self.textStorage attribute:NSParagraphStyleAttributeName
+                                                               atIndex:NSMaxRange(r) - 1
+                                                        effectiveRange:NULL];
+            bg.size.height += finalStyle.paragraphSpacing;
+        }
+        NSMutableDictionary *item = o.mutableCopy;
+        item[@"panel"] = [NSValue valueWithRect:bg];
+        CGFloat em = [_config[@"size"] doubleValue];
+        box.size.width = em * 4.6;
+        box.size.height = MIN(bg.size.height, [o[@"rowHeight"] doubleValue]);
+        item[@"rect"] = [NSValue valueWithRect:box];
+        [_ornaments addObject:item];
+        return;
+    } else if ([kind isEqual:@"reference"]) {
+        NSUInteger g = [lm glyphIndexForCharacterAtIndex:start];
+        NSPoint pos = [lm locationForGlyphAtIndex:g];
+        box.origin.x += pos.x;
+        box.size.width = [o[@"width"] doubleValue];
+        box.size.height = [o[@"font"] pointSize] + 6;
+    } else if ([kind isEqual:@"code"]) {
         NSUInteger last = [o[@"end"] unsignedIntegerValue] - 1;
         NSRect end = [lm lineFragmentRectForGlyphAtIndex:[lm glyphIndexForCharacterAtIndex:last]
                                           effectiveRange:NULL];
@@ -1113,9 +1308,6 @@ static const CGFloat inlinePadding = .38;
         box.size.height = 41;
     } else if ([kind isEqual:@"title"]) {
         box = NSMakeRect(round(NSMidX(box) - 20), NSMaxY(box) - 4, 40, 4);
-    } else if ([kind isEqual:@"subtitle"]) {
-        CGFloat size = [o[@"size"] doubleValue];
-        box = NSMakeRect(box.origin.x, middle - size / 2 + 5, 5, size);
     } else if ([kind isEqual:@"image"]) {
         NSSize size = [o[@"size"] sizeValue];
         box = NSMakeRect(NSMidX(box) - size.width / 2, box.origin.y, size.width, size.height);
@@ -1292,7 +1484,30 @@ static const CGFloat inlinePadding = .38;
             continue;
         NSString *kind = o[@"kind"];
         [_accent setFill];
-        if ([kind isEqual:@"frame"]) {
+        if ([kind isEqual:@"callout"]) {
+            NSDictionary *style = o[@"style"];
+            CGFloat em = [_config[@"size"] doubleValue];
+            NSColor *tint = paperTint(style, [_config[@"dark"] boolValue]);
+            paperCalloutIcon(style[@"symbol"], tint, NSMakePoint(NSMinX(r) + em * 1.3, NSMidY(r)), em);
+            NSDictionary *attrs = paperTitleAttributes(o[@"font"], tint);
+            NSString *title = style[@"title"];
+            [title drawAtPoint:NSMakePoint(NSMinX(r) + em * 2.1,
+                                           NSMidY(r) -
+                                               [self.layoutManager defaultLineHeightForFont:o[@"font"]] / 2)
+                withAttributes:attrs];
+        } else if ([kind isEqual:@"reference"]) {
+            [[o[@"number"] stringValue] drawAtPoint:NSMakePoint(NSMinX(r) + 2, NSMinY(r) + 2)
+                                     withAttributes:@{
+                                         NSFontAttributeName : o[@"font"],
+                                         NSForegroundColorAttributeName : _purple
+                                     }];
+        } else if ([kind isEqual:@"definition"]) {
+            [o[@"label"] drawAtPoint:NSMakePoint(NSMinX(r), NSMidY(r) - 8)
+                      withAttributes:@{
+                          NSFontAttributeName : [NSFont systemFontOfSize:13 weight:NSFontWeightMedium],
+                          NSForegroundColorAttributeName : _quote
+                      }];
+        } else if ([kind isEqual:@"frame"]) {
             NSBezierPath *panel = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(r, .5, .5)
                                                                   xRadius:11
                                                                   yRadius:11];
@@ -1347,11 +1562,6 @@ static const CGFloat inlinePadding = .38;
                 NSGradient *gradient = [[NSGradient alloc] initWithColors:@[ soft, _accent, soft ]];
                 [gradient drawInBezierPath:underline angle:0];
             }
-        } else if ([kind isEqual:@"subtitle"]) {
-            [[NSBezierPath bezierPathWithRoundedRect:r xRadius:2.5 yRadius:2.5] fill];
-            NSRect bar = NSMakeRect(r.origin.x + 8, r.origin.y + r.size.height * .2, 2, r.size.height * .6);
-            [[_accent colorWithAlphaComponent:.62] setFill];
-            [[NSBezierPath bezierPathWithRoundedRect:bar xRadius:1 yRadius:1] fill];
         } else if ([kind isEqual:@"quote"]) {
             r = NSInsetRect(r, .5, .5);
             NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:r xRadius:16 yRadius:16];
@@ -1608,6 +1818,27 @@ void paper_editor_command(PaperScroll *scroll, NSString *name, NSData *data) {
     } else if ([name isEqual:@"matches"]) {
         if ([text matchesQuery:arg[0]])
             text.matchCount = [arg[1] unsignedIntegerValue];
+    } else if ([name isEqual:@"extension"]) {
+        [text requestExtension:arg];
+    } else if ([name isEqual:@"applyExtension"]) {
+        NSRange r =
+            NSMakeRange([arg[@"start"] unsignedIntegerValue], [arg[@"length"] unsignedIntegerValue]);
+        if (!text.editable || text.hasMarkedText || ![arg[@"revision"] isEqual:text.parsed[@"revision"]] ||
+            ![text.parsed[@"body"] isEqual:text.string] || NSMaxRange(r) > text.string.length) {
+            [text send:@"notice" payload:@"原稿已变化，请重新选择要编辑的位置"];
+            return;
+        }
+        [scroll.window makeFirstResponder:text];
+        NSPoint origin = scroll.contentView.bounds.origin;
+        [text write:arg[@"text"] range:r];
+        NSRange sel = NSMakeRange([arg[@"selection"][0] unsignedIntegerValue],
+                                  [arg[@"selection"][1] unsignedIntegerValue]);
+        if (NSMaxRange(sel) <= text.string.length) {
+            text.selectedRange = sel;
+            [scroll.contentView scrollToPoint:origin];
+            [scroll reflectScrolledClipView:scroll.contentView];
+            [text report];
+        }
     } else if ([name isEqual:@"snippet"]) {
         [text applySnippet:arg];
     }

@@ -1,6 +1,7 @@
 // NSH owns navigation, document parsing and reading state. The
 // text host measures actual glyphs, including attachments, in linked columns.
 use crate::{
+    extensions::{Callout, panel},
     model, reader,
     ui::*,
     workspace::{Mode, Ui},
@@ -87,6 +88,10 @@ impl Flow {
                         _ => self.style("underline", start, ()),
                     }
                 }
+                Inline::FootnoteReference { index, .. } => {
+                    self.push(&index.to_string());
+                    self.style("reference", start, index);
+                }
                 Inline::Image(img) => {
                     self.images.insert(img.src.clone());
                     self.push("\u{fffc}");
@@ -114,6 +119,19 @@ impl Flow {
                     self.headings.push((start, *level, title));
                     self.inline(content);
                     self.style("heading", start, level);
+                }
+                Block::Blockquote {
+                    children,
+                    alert: Some(kind),
+                } => {
+                    let c = Callout::get(*kind);
+                    self.push(c.title);
+                    self.style("calloutTitle", start, c.style());
+                    if !children.is_empty() {
+                        self.push("\u{2002}");
+                        self.blocks(children, "\n\n");
+                    }
+                    self.style("callout", start, c.style());
                 }
                 Block::Blockquote { children, .. } => {
                     self.blocks(children, "\n\n");
@@ -181,6 +199,9 @@ impl Flow {
         out.blocks(&doc.blocks, "\n\n");
         for footnote in &doc.footnotes {
             out.push("\n\n");
+            let start = out.units;
+            out.push(&format!("{}.  ", footnote.index));
+            out.style("noteLabel", start, ());
             out.blocks(&footnote.children, "\n\n");
         }
         out
@@ -288,8 +309,9 @@ fn events(ui: Ui, id: &str, evt: &NativeEvent) {
         "selection" => {
             let text = v["text"].as_str().unwrap_or_default();
             ui.selected.replace((text.to_string(), n("start")));
-            ui.selection_rect
-                .set((!text.is_empty()).then(|| (n("x") as f32, n("y") as f32)));
+            ui.selection_rect.set(
+                (!text.is_empty()).then(|| (n("x") as f32, n("y") as f32, n("bottom") as f32)),
+            );
         }
         "link" => {
             if let Some(url) = v.as_str() {
@@ -377,6 +399,7 @@ pub fn pages(ui: Ui, plain: bool) -> View {
         .rsplit_once('.')
         .map_or(name.as_str(), |a| a.0)
         .to_owned();
+    let mut notes = vec![];
     let flow = Rc::new(if plain {
         Flow {
             units: raw.encode_utf16().count() as u32,
@@ -384,7 +407,10 @@ pub fn pages(ui: Ui, plain: bool) -> View {
             ..Default::default()
         }
     } else {
-        Flow::new(&reader::parse(&raw, false))
+        let doc = reader::parse(&raw, false);
+        let flow = Flow::new(&doc);
+        notes = doc.footnotes;
+        flow
     });
     let mut assets = json!({});
     for src in &flow.images {
@@ -408,16 +434,25 @@ pub fn pages(ui: Ui, plain: bool) -> View {
     let body=native(NAME)
         .test_id("book-page").element_ref(&ui.book).focusable(true).flex_1().min_h(px(0.))
         .prop("document",doc)
-        .prop("appearance",move||json!({"size":ui.read_size.get(),"spacing":ui.read_leading.get(),"columns":ui.read_columns.get(),"width":ui.read_width.get(),"theme":ui.read_theme.get(),"dark":ui.night.get()}))
+        .prop("appearance",move||json!({"font":ui.font.get(),"size":ui.read_size.get(),"spacing":ui.read_leading.get(),"columns":ui.read_columns.get(),"width":ui.read_width.get(),"theme":ui.read_theme.get(),"dark":ui.night.get()}))
         .prop("marks",move||{
             ui.notes.get();
             let marks=ui.reading().marks.iter().filter(|m|!m.bookmark)
-                .filter_map(|m|reader::locate(&flow.text,m))
-                .map(|r|json!([r.start,r.end-r.start])).collect::<Vec<_>>();
+                .filter_map(|m|reader::locate(&flow.text,m).map(|r|json!([r.start,r.end-r.start,m.appearance()])))
+                .collect::<Vec<_>>();
             json!(marks)
         })
         .on_native_event(move|e:&NativeEvent|{
-            if ui.file.get_untracked()==file{events(ui,&token,e)}
+            if ui.file.get_untracked()!=file {return;}
+            if e.name.as_ref()=="footnote" && e.data[0]==token && ui.mode.get_untracked()==Mode::Read {
+                let v=&e.data[1];
+                if let Some(note)=notes.iter().find(|note|v["number"]==note.index) {
+                    panel::show_note(ui,note,v["x"].as_u64().unwrap_or_default() as u32,
+                        v["y"].as_u64().unwrap_or_default() as u32);
+                }
+            } else {
+                events(ui,&token,e);
+            }
         });
     let margin = move || px((ui.center_width.get() * 0.061).clamp(24., 96.));
     let vertical = move || px((window().height.0 * 0.055).clamp(20., 44.));
@@ -483,6 +518,28 @@ pub fn pages(ui: Ui, plain: bool) -> View {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn paging_preserves_repeated_notes_and_alerts() {
+        let raw = "🌊==春天==[^春]和夏天[^春]。\n\n> [!TIP]\n> **赏花**\n\n[^春]: 看[日历](#日期)。\n\n    `花期`\n\n[^未用]: 隐藏";
+        let f = Flow::new(&reader::parse(raw, false));
+        assert_eq!(
+            f.text,
+            "🌊春天1和夏天1。\n\n技巧\u{2002}赏花\n\n1.  看日历。\n\n花期"
+        );
+        assert!(f.runs.contains(&json!(["highlight", 2, 2, null])));
+        assert!(f.runs.contains(&json!(["reference", 4, 1, 1])));
+        assert_eq!(f.runs.iter().filter(|s| s[0] == "reference").count(), 2);
+        for tag in [
+            "noteLabel",
+            "calloutTitle",
+            "callout",
+            "strong",
+            "link",
+            "code",
+        ] {
+            assert!(f.runs.iter().any(|s| s[0] == tag), "{tag}");
+        }
+    }
     #[test]
     fn chapter_offsets_include_non_bmp_characters_and_preserve_literal_markup() {
         let raw = "# 第一章\n\n🌊这是 **正文** 和 `code`。\n\n## 下一节\n\n[链接](#标题)\n\n# 第二章\n\n结束";
