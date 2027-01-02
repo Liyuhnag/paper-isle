@@ -212,6 +212,21 @@ pub fn plain_text(raw: &str, plain: bool) -> String {
         Flow::new(&reader::parse(raw, false)).text
     }
 }
+pub fn link_position(raw: &str, offset: usize, url: &str) -> u32 {
+    // Rendered page offsets exclude Markdown delimiters. Count occurrences,
+    // including repeated links on the same line, in the same parsed flow.
+    let index=pulldown_cmark::Parser::new_ext(raw,pulldown_cmark::Options::ENABLE_TABLES)
+        .into_offset_iter().take_while(|(_,r)|r.start<offset)
+        .filter(|(event,_)|matches!(event,pulldown_cmark::Event::Start(pulldown_cmark::Tag::Link{dest_url,..}) if dest_url.as_ref()==url)).count();
+    let flow = Flow::new(&reader::parse(raw, false));
+    flow.runs
+        .iter()
+        .filter(|s| s[0] == "link" && s[3] == url)
+        .nth(index)
+        .and_then(|s| s[1].as_u64())
+        .map(|p| p as u32)
+        .unwrap_or_else(|| heading_position(raw, raw[..offset].matches('\n').count()))
+}
 pub fn heading_position(raw: &str, line: usize) -> u32 {
     let prefix = raw.lines().take(line).collect::<Vec<_>>().join("\n");
     let flow = Flow::new(&reader::parse(&prefix, false));
@@ -291,9 +306,10 @@ fn events(ui: Ui, id: &str, evt: &NativeEvent) {
             ui.selection_rect
                 .set((!text.is_empty()).then(|| (n("x") as f32, n("y") as f32)));
         }
+        "jump" => ui.reference_jump(v),
         "link" => {
             if let Some(url) = v.as_str() {
-                ui.follow(url.to_string())
+                ui.follow_rendered(url)
             }
         }
         "image" => {
@@ -377,7 +393,7 @@ pub fn pages(ui: Ui, plain: bool) -> View {
         .rsplit_once('.')
         .map_or(name.as_str(), |a| a.0)
         .to_owned();
-    let flow = Rc::new(if plain {
+    let mut flow = if plain {
         Flow {
             units: raw.encode_utf16().count() as u32,
             text: raw,
@@ -385,7 +401,7 @@ pub fn pages(ui: Ui, plain: bool) -> View {
         }
     } else {
         Flow::new(&reader::parse(&raw, false))
-    });
+    };
     let mut assets = json!({});
     for src in &flow.images {
         if let Some((url, _)) = reader::picture_source(ui, src)
@@ -395,7 +411,28 @@ pub fn pages(ui: Ui, plain: bool) -> View {
         }
     }
     let state = ui.reading();
-    let doc = json!({"id":token,"text":flow.text,"spans":flow.runs,"images":assets,"first":flow.first(),
+    let mut runs = std::mem::take(&mut flow.runs);
+    let flow = Rc::new(flow);
+    if !ui.in_book && !plain {
+        ui.data.with(|m| {
+            if let Some(lib) = m.library() {
+                let mut decorate = lib.display_links();
+                for span in &mut runs {
+                    if span[0] == "link"
+                        && let Value::String(url) = &mut span[3]
+                        && let Some(status) = decorate(url)
+                    {
+                        span[0] = json!(if status == crate::references::Status::Valid {
+                            "article"
+                        } else {
+                            "broken"
+                        });
+                    }
+                }
+            }
+        });
+    }
+    let doc = json!({"id":token,"text":flow.text,"spans":runs,"images":assets,"first":flow.first(),
                    "anchor":state.anchor.unwrap_or_else(||ui.legacy_anchor(state.offset)),"plain":plain});
     let title = flow.clone();
     let header = text(move || title.title(ui.spread.with(|s| s.start), &fallback))
@@ -408,6 +445,7 @@ pub fn pages(ui: Ui, plain: bool) -> View {
     let body=native(NAME)
         .test_id("book-page").element_ref(&ui.book).focusable(true).flex_1().min_h(px(0.))
         .prop("document",doc)
+        .prop("references",move||if plain{Value::Null}else{crate::references::footer(ui)})
         .prop("appearance",move||json!({"size":ui.read_size.get(),"spacing":ui.read_leading.get(),"columns":ui.read_columns.get(),"width":ui.read_width.get(),"theme":ui.read_theme.get(),"dark":ui.night.get()}))
         .prop("marks",move||{
             ui.notes.get();

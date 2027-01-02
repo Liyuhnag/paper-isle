@@ -89,6 +89,8 @@ npm run desktop:smoke
 
 只验证书页时运行 `PAPER_ISLE_BOOK_ONLY=1 npm run desktop:smoke`。测试以临时文稿检查双栏和单栏重排、原生选区、翻页边界、划线定位、书签和返回创意模式。设置 `PAPER_ISLE_SMOKE_CAPTURES` 为已有目录的绝对路径即可保存各步骤的原生截图。
 
+运行 `PAPER_ISLE_REFERENCES_ONLY=1 npm run desktop:smoke` 可验证[文章双向引用](article-references.md)。测试在临时项目内插入整篇和小节链接，检查反向定位、选区、新建文稿、失效修复、移动后的相对路径和长文末页。配合 `PAPER_ISLE_SMOKE_CAPTURES` 可核对即时编辑、并排预览、源码和分页试读。
+
 运行 `PAPER_ISLE_SHELF_ONLY=1 npm run desktop:smoke` 可验证左上角模式菜单、无项目进入书城、检索和收藏、四种格式的批量导入、书签和续读、草稿加入书架及切回后的撤销。测试在临时目录直接向导入处理程序提供路径，无需操作系统文件选择器。
 
 如需检查界面，可把原生测试窗口截图写入独立目录。截图只包含测试应用的窗口。

@@ -54,7 +54,7 @@ fn anchor(content: View, x: f32, y: f32, w: f32, h: f32) -> View {
         }))
         .left(px(x.clamp(6., (bounds.width.0 - w - 6.).max(6.))))
 }
-fn header(ui: Ui, pic: &'static str, title: &str) -> View {
+pub(crate) fn header(ui: Ui, pic: &'static str, title: &str) -> View {
     row()
         .h(px(34.))
         .gap(px(11.))
@@ -76,7 +76,7 @@ fn header(ui: Ui, pic: &'static str, title: &str) -> View {
         )
         .child(tool("X", "关闭", move || close(ui)).mr(px(-6.)))
 }
-fn dialog() -> View {
+pub(crate) fn dialog() -> View {
     view()
         .p(px(25.))
         .pt(px(23.))
@@ -87,7 +87,7 @@ fn dialog() -> View {
         .border_color(EDGE)
         .rounded(px(18.))
 }
-fn text_box() -> View {
+pub(crate) fn text_box() -> View {
     row()
         .px(px(12.))
         .h(px(42.))
@@ -527,6 +527,12 @@ fn actions(ui: Ui) -> View {
         .child(entry(ui, "Bold", "格式", "›", move || {
             ui.sheet.set(Sheet::Commands(false))
         }))
+        .child(
+            entry(ui, "FileText", "引用文章", "[[", move || {
+                ui.choose_article(None)
+            })
+            .test_id("article-menu"),
+        )
         .child(entry(ui, "Link", "添加链接", "", move || {
             if let Some(link) = ui.data.with(|m| {
                 m.prefs
@@ -555,7 +561,11 @@ pub fn show(ui: Ui) -> Option<View> {
     }
     let modal = matches!(
         sheet,
-        Sheet::Search | Sheet::Create(..) | Sheet::Reference(_) | Sheet::Picture(_)
+        Sheet::Search
+            | Sheet::Articles(_)
+            | Sheet::Create(..)
+            | Sheet::Reference(_)
+            | Sheet::Picture(_)
     );
     let width = window().width.0;
     let right = width
@@ -567,6 +577,7 @@ pub fn show(ui: Ui) -> Option<View> {
     let content = match sheet {
         Sheet::None => return None,
         Sheet::Search => search(ui),
+        Sheet::Articles(request) => crate::references::picker(ui, request),
         Sheet::Create(folder, dir) => create(ui, folder, dir),
         Sheet::Reference(value) => dialog()
             .w(px(560.))
@@ -722,7 +733,7 @@ pub fn show(ui: Ui) -> Option<View> {
             295.,
             358.,
         ),
-        Sheet::Editor(x, y) => anchor(actions(ui), x as f32, y as f32, 224., 474.),
+        Sheet::Editor(x, y) => anchor(actions(ui), x as f32, y as f32, 224., 515.),
         Sheet::Commands(ai) => {
             let kind = if ai { Kind::Ai } else { Kind::Markdown };
             let filter = signal(String::new());

@@ -84,8 +84,14 @@ pub fn reading(ui: Ui, plain: bool) -> View {
     // Keep continuous scrolling in the side-by-side live preview.
     let content = computed(move || {
         ui.body.get();
-        ui.data
-            .with(|m| parse(m.doc().map_or("", |d| d.text.as_str()), plain))
+        ui.tree.get();
+        ui.data.with(|m| {
+            let mut doc = parse(m.doc().map_or("", |d| d.text.as_str()), plain);
+            if !plain && let Some(lib) = m.library() {
+                crate::references::decorate_preview(lib, &mut doc.blocks);
+            }
+            doc
+        })
     });
     use nsh_base::{TextViewPart as Part, TextViewParts};
     let sz = ui.read_size.get();
@@ -129,8 +135,7 @@ pub fn reading(ui: Ui, plain: bool) -> View {
                 .letter_spacing(px(sz * 0.025))
         })
         .part(Part::Blockquote, move |v| {
-            v.border_s(px(3.))
-                .border_color(ink.opacity(0.25))
+            v.border_s(px(0.))
                 .ps(px(sz))
                 .text_color(ink.opacity(0.8))
                 .mt(px(sz * 0.3))
@@ -162,7 +167,7 @@ pub fn reading(ui: Ui, plain: bool) -> View {
         .render_image(move |image: &InContext<Image, TextViewImageContext>| {
             picture(ui, &image.0.src, &image.0.alt)
         })
-        .on_link_press(move |e: &TextViewLinkPressEvent| ui.follow(e.url.to_string()))
+        .on_link_press(move |e: &TextViewLinkPressEvent| ui.follow_rendered(&e.url))
         .on_selection_change(move |e: &TextViewSelectionEvent| {
             if !e.dragging {
                 ui.selected
@@ -204,7 +209,10 @@ pub fn reading(ui: Ui, plain: bool) -> View {
                         view()
                             .max_w(move || px(ui.read_width.get()))
                             .w_full()
-                            .child(render),
+                            .child(render)
+                            .when(!plain && !ui.in_book, |v| {
+                                v.child(crate::references::preview(ui))
+                            }),
                     ),
             ),
         )
@@ -302,6 +310,9 @@ impl Ui {
             }
             return;
         }
+        if self.repair_article(&url, None) {
+            return;
+        }
         let found = self.with_volume(|volume| {
             let l = volume?;
             let path = if url.starts_with('#') {
@@ -310,19 +321,25 @@ impl Ui {
                 model::relative_link(&l.active, &url)?
             };
             let doc = l.docs.get(&path)?;
-            let line = url.split_once('#').and_then(|(_, fragment)| {
-                let heading = percent_encoding::percent_decode_str(fragment)
-                    .decode_utf8()
-                    .ok()?;
-                doc.text.lines().position(|s| {
-                    s.starts_with('#')
-                        && s.trim_start_matches('#')
-                            .trim()
-                            .to_lowercase()
-                            .replace(' ', "-")
-                            == heading.to_lowercase()
-                })
-            });
+            let line = l
+                .references
+                .heading_start(&path, &url)
+                .map(|start| doc.text[..start].bytes().filter(|b| *b == b'\n').count())
+                .or_else(|| {
+                    url.split_once('#').and_then(|(_, fragment)| {
+                        let heading = percent_encoding::percent_decode_str(fragment)
+                            .decode_utf8()
+                            .ok()?;
+                        doc.text.lines().position(|s| {
+                            s.starts_with('#')
+                                && s.trim_start_matches('#')
+                                    .trim()
+                                    .to_lowercase()
+                                    .replace(' ', "-")
+                                    == heading.to_lowercase()
+                        })
+                    })
+                });
             Some((l.id.clone(), path, line))
         });
         if let Some((id, path, line)) = found {

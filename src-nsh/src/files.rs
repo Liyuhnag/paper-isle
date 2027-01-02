@@ -67,6 +67,8 @@ pub struct Snapshot {
 
 #[derive(Serialize)]
 pub struct Note {
+    #[serde(skip)]
+    pub modified: std::time::SystemTime,
     pub path: String,
     pub raw: String,
     pub version: String,
@@ -251,6 +253,7 @@ impl Snapshot {
             } else if extension(&path) == "pdf" {
                 self.identities.insert(relative.clone(), identity(&meta));
                 self.notes.push(Note {
+                    modified: meta.modified().unwrap_or(std::time::UNIX_EPOCH),
                     path: relative,
                     raw: String::new(),
                     version: pdf_version(&meta),
@@ -272,6 +275,7 @@ impl Snapshot {
                         *budget -= length;
                         self.identities.insert(relative.clone(), identity(&meta));
                         self.notes.push(Note {
+                            modified: meta.modified().unwrap_or(std::time::UNIX_EPOCH),
                             version: digest(raw.as_bytes()),
                             path: relative,
                             raw,
@@ -605,11 +609,11 @@ impl Projects {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use tempfile::TempDir;
 
-    fn project() -> (TempDir, Projects, PathBuf) {
+    pub(crate) fn project() -> (TempDir, Projects, PathBuf) {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().canonicalize().unwrap();
         let projects = Projects::default();

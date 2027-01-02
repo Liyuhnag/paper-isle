@@ -18,6 +18,9 @@ pub const NAME: &str = "paper.markdown";
 // Map byte offsets to TextKit's UTF-16 ranges. In particular an emoji is two
 // UTF-16 units but a four-byte UTF-8 sequence.
 fn parse(body: &str) -> Value {
+    parse_document(body, None)
+}
+fn parse_document(body: &str, lib: Option<&crate::model::Library>) -> Value {
     let mut styles = vec![];
     let mut cols = vec![0u32; body.len() + 1];
     let mut offset = 0;
@@ -54,7 +57,13 @@ fn parse(body: &str) -> Value {
                 "h"
             }
             Md::Start(Tag::Link { dest_url, .. }) => {
-                extra = json!(dest_url.as_ref());
+                extra = if let Some(state) =
+                    lib.and_then(|l| l.references.status(&l.active, &dest_url))
+                {
+                    json!({"url":dest_url.as_ref(),"at":range.start,"broken":state!=crate::references::Status::Valid})
+                } else {
+                    json!(dest_url.as_ref())
+                };
                 "link"
             }
             Md::Start(Tag::Image { dest_url, .. }) => {
@@ -89,8 +98,13 @@ fn parse(body: &str) -> Value {
 pub fn article(ui: Ui, id: Uuid, initial: String) -> View {
     let style = computed(move || {
         ui.body.get();
-        ui.data
-            .with(|m| parse(m.doc().filter(|d| d.id == id).map_or("", |d| &d.text)))
+        ui.tree.get();
+        ui.data.with(|m| {
+            parse_document(
+                m.doc().filter(|d| d.id == id).map_or("", |d| &d.text),
+                m.library(),
+            )
+        })
     });
     let images = computed(move || {
         style.with(|spec| {
@@ -128,6 +142,13 @@ pub fn article(ui: Ui, id: Uuid, initial: String) -> View {
         .size_full()
         .prop("initial", json!([identity, initial]))
         .prop("document", style)
+        .prop("references", move || {
+            if ui.mode.get() == Mode::Write && !ui.source.get() {
+                crate::references::footer(ui)
+            } else {
+                Value::Null
+            }
+        })
         .prop("assets", move || {
             let mut assets = json!({});
             for url in images.get() {
@@ -182,11 +203,13 @@ fn dispatch(ui: Ui, id: Uuid, identity: &str, e: &NativeEvent) {
                 ui.sheet.set(Sheet::Picture(url.into()))
             }
         }
+        "jump" => ui.reference_jump(v),
         "link" => {
             if let Some(url) = v.as_str() {
                 ui.follow(url.to_string())
             }
         }
+        "article" => ui.article_request(n("at"), n("length"), v["selection"] == true),
         "grid" => table::activate(ui, v),
         "notice" => ui.message(v.as_str().unwrap_or_default()),
         "language" => {

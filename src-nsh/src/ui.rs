@@ -42,6 +42,7 @@ pub enum Sheet {
     Reading,
     Picture(String),
     Reference(String),
+    Articles(crate::references::Request),
     Commands(bool),
     Editor(u32, u32),
     Suggest(u32, u32, crate::shortcuts::Kind, String, u32),
@@ -431,6 +432,7 @@ pub fn layout(ui: Ui) -> impl IntoElement {
                             ui.sheet.get(),
                             Sheet::Search
                                 | Sheet::Create(..)
+                                | Sheet::Articles(_)
                                 | Sheet::Reference(_)
                                 | Sheet::Picture(_)
                         )

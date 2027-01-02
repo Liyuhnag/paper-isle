@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
+#import "References.h"
 
 // AppKit owns input, marked text, selection, drag tracking and undo. NSH
 // supplies ranges parsed from exactly the string being displayed. Hiding
@@ -182,6 +183,9 @@ static NSString *escapedCell(NSString *value) {
 @property (nonatomic) void *context;
 @property (nonatomic, copy) NSDictionary *config, *parsed, *assets;
 @property (nonatomic, copy) NSString *identity;
+@property (nonatomic, strong) PaperReferences *references;
+@property (nonatomic, strong) id groups;
+- (void)placeReferences;
 @property (nonatomic, strong) NSMutableArray *ornaments;
 @property (nonatomic, strong) NSMutableArray<NSBezierPath *> *inlineBoxes;
 @property (nonatomic, strong) NSMutableArray<NSView *> *cells;
@@ -211,6 +215,8 @@ static NSString *escapedCell(NSString *value) {
     PaperText *text = self.documentView;
     if (text.ready && previous != self.contentSize.width && size.width > 0)
         [text typeset];
+    else if (text.ready && text.references.contentHeight)
+        [text placeReferences];
 }
 @end
 
@@ -299,6 +305,12 @@ static NSString *escapedCell(NSString *value) {
     NSString *s = self.string;
     if (caret > s.length || self.selectedRange.length) {
         [self cancelSuggestion];
+        return;
+    }
+    if (_inserting && caret >= 2 && [s characterAtIndex:caret - 1] == '[' &&
+        [s characterAtIndex:caret - 2] == '[' && ![self insideMarkup:NSMakeRange(caret - 2, 0)]) {
+        [self cancelSuggestion];
+        [self send:@"article" payload:@{@"at" : @(caret - 2), @"length" : @2}];
         return;
     }
     NSUInteger lower = caret - MIN(caret, 49);
@@ -445,9 +457,9 @@ static NSString *escapedCell(NSString *value) {
     }
     NSUInteger index = [self characterIndexForInsertionAtPoint:point];
     if (index < self.string.length) {
-        NSString *url = [self.textStorage attribute:@"PaperLink" atIndex:index effectiveRange:NULL];
+        id url = [self.textStorage attribute:@"PaperLink" atIndex:index effectiveRange:NULL];
         if (url) {
-            [self send:@"link" payload:url];
+            [self send:[url isKindOfClass:NSDictionary.class] ? @"jump" : @"link" payload:url];
             return;
         }
     }
@@ -933,15 +945,8 @@ static const CGFloat inlinePadding = .38;
             ps.paragraphSpacing = title ? 12 : .08 * sz;
             if (title)
                 ps.alignment = NSTextAlignmentCenter;
-            if (theme < 2 && level < 3) {
-                if (!title)
-                    ps.firstLineHeadIndent = ps.headIndent = level == 1 ? 32 : 20;
-                [captions addObject:@{
-                    @"kind" : title ? @"title" : @"subtitle",
-                    @"pos" : @(start),
-                    @"size" : @(sz)
-                }];
-            }
+            if (title)
+                [captions addObject:@{@"kind":@"title", @"pos":@(start)}];
             while (hide < raw.length && [raw characterAtIndex:hide] == '#')
                 hide++;
             if (hide && hide < raw.length && [raw characterAtIndex:hide] == ' ')
@@ -1027,16 +1032,26 @@ static const CGFloat inlinePadding = .38;
             if (content.length)
                 [inlineRanges addObject:[NSValue valueWithRange:content]];
         } else if ([kind isEqual:@"link"]) {
+            BOOL article = [s[3] isKindOfClass:NSDictionary.class];
+            BOOL broken = article && [s[3][@"broken"] boolValue];
             [storage addAttributes:@{
-                NSUnderlineStyleAttributeName : @1,
-                NSForegroundColorAttributeName : _purple,
+                NSUnderlineStyleAttributeName : broken ? @(NSUnderlineStyleSingle | NSUnderlinePatternDot) : @1,
+                NSForegroundColorAttributeName : broken ? NSColor.systemOrangeColor : _purple,
                 @"PaperLink" : s[3]
             }
                              range:range];
             NSRange bracket = [body rangeOfString:@"](" options:NSBackwardsSearch range:range];
+            if (article && bracket.location == NSNotFound)
+                bracket = [body rangeOfString:@"]" options:0 range:range];
             if (bracket.location != NSNotFound) {
-                [self hide:NSMakeRange(range.location, 1)];
+                NSRange first = NSMakeRange(range.location, 1);
+                [self hide:first];
                 [self hide:NSMakeRange(bracket.location, NSMaxRange(range) - bracket.location)];
+                if (article) {
+                    [storage addAttribute:NSKernAttributeName value:@(base * 1.04) range:first];
+                    [captions addObject:@{@"kind":@"article",@"pos":@(range.location),
+                                          @"size":@(base * .83),@"broken":@(broken)}];
+                }
             }
         }
         if (trim && range.length >= trim * 2) {
@@ -1089,7 +1104,25 @@ static const CGFloat inlinePadding = .38;
     for (NSDictionary *o in captions)
         [self place:o];
     _styling = NO;
+    [_references show:_groups dark:dark];
+    [self placeReferences];
     self.needsDisplay = YES;
+}
+- (void)placeReferences {
+    if (!_ready || !_config || _styling || !_references || self.hasMarkedText)
+        return;
+    CGFloat height = _references.contentHeight;
+    if (height == 0 && _references.hidden)
+        return;
+    _references.hidden = !height;
+    NSLayoutManager *lm = self.layoutManager;
+    CGFloat bottom = MAX(NSMaxY([lm usedRectForTextContainer:self.textContainer]),
+                         NSMaxY(lm.extraLineFragmentRect)) + self.textContainerOrigin.y;
+    CGFloat y = ceil(bottom + 35);
+    CGFloat needed = MAX(self.enclosingScrollView.contentSize.height, y + height + (height ? 36 : 0));
+    self.minSize = NSMakeSize(0,height ? needed : self.enclosingScrollView.contentSize.height);
+    [self setFrameSize:NSMakeSize(self.frame.size.width,needed)];
+    _references.frame = NSMakeRect(self.textContainerOrigin.x,y,_pageWidth,height);
 }
 - (void)place:(NSDictionary *)o {
     NSUInteger start = [o[@"pos"] unsignedIntegerValue];
@@ -1113,9 +1146,11 @@ static const CGFloat inlinePadding = .38;
         box.size.height = 41;
     } else if ([kind isEqual:@"title"]) {
         box = NSMakeRect(round(NSMidX(box) - 20), NSMaxY(box) - 4, 40, 4);
-    } else if ([kind isEqual:@"subtitle"]) {
+    } else if ([kind isEqual:@"article"]) {
+        NSUInteger g = [lm glyphIndexForCharacterAtIndex:start];
+        NSPoint point = [lm locationForGlyphAtIndex:g];
         CGFloat size = [o[@"size"] doubleValue];
-        box = NSMakeRect(box.origin.x, middle - size / 2 + 5, 5, size);
+        box = NSMakeRect(round(box.origin.x + point.x),round(box.origin.y + point.y - size * .85),size,size);
     } else if ([kind isEqual:@"image"]) {
         NSSize size = [o[@"size"] sizeValue];
         box = NSMakeRect(NSMidX(box) - size.width / 2, box.origin.y, size.width, size.height);
@@ -1347,11 +1382,9 @@ static const CGFloat inlinePadding = .38;
                 NSGradient *gradient = [[NSGradient alloc] initWithColors:@[ soft, _accent, soft ]];
                 [gradient drawInBezierPath:underline angle:0];
             }
-        } else if ([kind isEqual:@"subtitle"]) {
-            [[NSBezierPath bezierPathWithRoundedRect:r xRadius:2.5 yRadius:2.5] fill];
-            NSRect bar = NSMakeRect(r.origin.x + 8, r.origin.y + r.size.height * .2, 2, r.size.height * .6);
-            [[_accent colorWithAlphaComponent:.62] setFill];
-            [[NSBezierPath bezierPathWithRoundedRect:bar xRadius:1 yRadius:1] fill];
+        } else if ([kind isEqual:@"article"]) {
+            BOOL broken = [o[@"broken"] boolValue];
+            PaperDrawDocument(r, broken ? NSColor.systemOrangeColor : _purple, broken);
         } else if ([kind isEqual:@"quote"]) {
             r = NSInsetRect(r, .5, .5);
             NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:r xRadius:16 yRadius:16];
@@ -1425,6 +1458,11 @@ NSView *paper_editor_create(void *context, Emit emit) NS_RETURNS_RETAINED {
     // NSH routes standard Edit roles through its own selection system. Only
     // claim the shortcut when this native view actually owns the keyboard.
     __weak PaperText *weakText = text;
+    text.references = [[PaperReferences alloc] initWithFrame:NSMakeRect(0, 0, 300, 0)];
+    text.references.hidden = YES;
+    text.references.jump = ^(NSDictionary *item) { [weakText send:@"jump" payload:item]; };
+    text.references.resize = ^(CGFloat height) { (void)height; [weakText placeReferences]; };
+    [text addSubview:text.references];
     text.editKeys = [NSEvent
         addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown
                                      handler:^NSEvent *(NSEvent *event) {
@@ -1527,6 +1565,10 @@ void paper_editor_command(PaperScroll *scroll, NSString *name, NSData *data) {
     } else if ([name isEqual:@"document"]) {
         text.parsed = arg;
         [text typeset];
+    } else if ([name isEqual:@"references"]) {
+        text.groups = arg;
+        [text.references show:arg dark:[text.config[@"dark"] boolValue]];
+        [text placeReferences];
     } else if ([name isEqual:@"assets"]) {
         NSMutableDictionary *images = [NSMutableDictionary dictionary];
         for (NSString *key in arg) {
@@ -1555,6 +1597,11 @@ void paper_editor_command(PaperScroll *scroll, NSString *name, NSData *data) {
         [text write:arg[4] range:pairRange(text.string, arg)];
     } else if ([name isEqual:@"replaceDocument"]) {
         [text write:arg range:NSMakeRange(0, text.string.length)];
+    } else if ([name isEqual:@"reveal"]) {
+        NSRange r = pairRange(text.string, arg);
+        [text.window makeFirstResponder:text];
+        text.selectedRange = r;
+        [text scrollRangeToVisible:r];
     } else if ([name isEqual:@"line"]) {
         text.selectedRange = NSMakeRange(indexAt(text.string, [arg unsignedIntegerValue], 0), 0);
         [text scrollRangeToVisible:text.selectedRange];
@@ -1605,6 +1652,14 @@ void paper_editor_command(PaperScroll *scroll, NSString *name, NSData *data) {
             [text write:arg[1] range:range];
     } else if ([name isEqual:@"cancel"]) {
         [text cancelSuggestion];
+    } else if ([name isEqual:@"chooseArticle"]) {
+        BOOL typed = [arg isKindOfClass:NSString.class];
+        if (typed && ![text matchesQuery:arg])
+            return;
+        NSRange at = typed ? text.completion : text.selectedRange;
+        [text cancelSuggestion];
+        [text send:@"article" payload:@{@"at" : @(at.location), @"length" : @(at.length),
+                                        @"selection" : (!typed && at.length > 0) ? @YES : @NO}];
     } else if ([name isEqual:@"matches"]) {
         if ([text matchesQuery:arg[0]])
             text.matchCount = [arg[1] unsignedIntegerValue];

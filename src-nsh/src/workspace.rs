@@ -584,36 +584,7 @@ impl Ui {
             if path == to {
                 return Ok(());
             }
-            self.data.with(|m| {
-                let l = m
-                    .libraries
-                    .iter_mut()
-                    .find(|l| l.id == id)
-                    .ok_or("项目已关闭")?;
-                let op = if folder {
-                    Edit::RenameFolder { to }
-                } else {
-                    let d = l.docs.get(&path).ok_or("文稿已移动")?;
-                    if d.dirty() {
-                        return Err("请先保存文稿".into());
-                    }
-                    if l.docs.contains_key(&to)
-                        || matches!(model::ext(&to).as_str(), "txt" | "pdf")
-                            != matches!(model::ext(&path).as_str(), "txt" | "pdf")
-                    {
-                        return Err("无效目标路径".into());
-                    }
-                    Edit::Move {
-                        version: d.version.clone(),
-                        destination: id.clone(),
-                        to,
-                    }
-                };
-                m.services.projects.edit(&id, &path, op)?;
-                l.writes += 1;
-                Ok::<_, String>(())
-            })?;
-            self.refresh(id, true);
+            self.move_article(&id, &path, &to, folder).await?;
             Ok(())
         })
     }

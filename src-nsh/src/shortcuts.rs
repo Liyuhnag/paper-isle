@@ -110,6 +110,7 @@ pub enum Action {
     Image,
     Inline,
     Link,
+    Article,
 }
 use Action::*;
 struct MarkdownCommand {
@@ -140,7 +141,7 @@ const fn md(
         template,
     }
 }
-const MARKDOWN: [MarkdownCommand; 20] = [
+const MARKDOWN: [MarkdownCommand; 21] = [
     md(
         Prefix,
         "一级标题",
@@ -223,6 +224,15 @@ const MARKDOWN: [MarkdownCommand; 20] = [
         "[]()",
         "link url",
         "[${1:链接文字}](https://)",
+    ),
+    md(
+        Article,
+        "引用文章",
+        "",
+        "FileText",
+        "[[",
+        "article reference 文稿 双链",
+        "",
     ),
     md(
         Image,
@@ -703,7 +713,7 @@ mod tests {
     #[test]
     fn controls_and_matching() {
         let mut c = Config::default();
-        assert_eq!(c.entries(Markdown).len(), 20);
+        assert_eq!(c.entries(Markdown).len(), 21);
         assert_eq!(c.entries(Ai).len(), 6);
         assert!(c.set_trigger(Markdown, "＠"));
         assert_eq!(c.triggers, ["@", "/"]);

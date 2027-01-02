@@ -22,6 +22,21 @@ fn complete(ui: Ui, request: &EditorCompletionRequest) {
     let Some(api) = ui.editor.api::<EditorApi>() else {
         return;
     };
+    if key == "[" && request.offset >= 2 {
+        let start = request.offset - 2;
+        let bracket = api
+            .value()
+            .encode_utf16()
+            .skip(start as usize)
+            .take(4)
+            .collect::<Vec<_>>();
+        if bracket.starts_with(&[91, 91]) {
+            let length = if bracket.ends_with(&[93, 93]) { 4 } else { 2 };
+            api.present_completions(request.id, vec![], None);
+            ui.article_request(start, length, false);
+            return;
+        }
+    }
     let kind = if key == ui.trigger(Kind::Ai) {
         Kind::Ai
     } else if key == ui.trigger(Kind::Markdown) {
@@ -255,11 +270,15 @@ pub fn document(ui: Ui, id: Uuid) -> View {
             let mut keys = vec![SharedString::from(ui.trigger(Kind::Ai))];
             if md {
                 keys.push(ui.trigger(Kind::Markdown).into());
+                keys.push("[".into());
             }
             keys
         })
         .on_completion_accept(move |e: &EditorCompletionAcceptEvent| {
-            if e.item.insert_text.as_deref() == Some("")
+            if e.item.label.as_str() == "引用文章" && e.item.insert_text.as_deref() == Some("")
+            {
+                ui.choose_article(None);
+            } else if e.item.insert_text.as_deref() == Some("")
                 && ui
                     .commands(Kind::Ai, "")
                     .iter()
@@ -326,10 +345,10 @@ pub fn document(ui: Ui, id: Uuid) -> View {
 pub fn changed(ui: Ui, id: Uuid, text: &str) {
     let changed = ui.data.with(|m| {
         let l = m.library_mut()?;
-        let d = l.docs.get_mut(&l.active).filter(|d| d.id == id)?;
-        let dirty = d.dirty();
-        d.text = text.to_owned();
-        Some(dirty != d.dirty())
+        let path = l.active.clone();
+        let dirty = l.docs.get(&path).filter(|d| d.id == id)?.dirty();
+        l.edit_draft(&path, text.to_owned());
+        Some(dirty != l.docs[&path].dirty())
     });
     if let Some(refresh) = changed {
         ui.body.update(|n| *n += 1);
@@ -352,6 +371,10 @@ pub fn apply_command(ui: Ui, cmd: &Command, typed: Option<&str>) {
         } else {
             ui.prepare_prompt(&cmd.name)
         }
+        return;
+    }
+    if cmd.action() == Action::Article {
+        ui.choose_article(typed);
         return;
     }
     if cmd.action() == Action::Image {
@@ -484,6 +507,11 @@ pub fn formats(ui: Ui) -> Vec<Item> {
             item.shortcut(key)
         });
     }
+    items.push(Item::new("引用文章…").on_select(move || {
+        if !ui.settings.get_untracked() && !ui.shelves.active.get_untracked() {
+            ui.choose_article(None)
+        }
+    }));
     items.push(Item::new("插入图片…").on_select(move || {
         if !ui.settings.get_untracked() && !ui.shelves.active.get_untracked() {
             ui.pick_image()
@@ -605,7 +633,8 @@ impl Ui {
                     if let Some(l) = m.library_mut()
                         && let Some(d) = l.docs.get_mut(&l.active)
                     {
-                        d.reload()
+                        d.reload();
+                        l.index_article(&l.active.clone());
                     }
                 });
                 self.redraw();
@@ -700,13 +729,12 @@ impl Ui {
             let url = value["url"].as_str().ok_or("上传失败，已保留本地图片")?;
             if self.file.get_untracked().map(|f| f.0) != Some(doc_id) {
                 self.data.with(|m| {
-                    if let Some(doc) = m
-                        .libraries
-                        .iter_mut()
-                        .flat_map(|l| l.docs.values_mut())
-                        .find(|d| d.id == doc_id)
-                    {
-                        doc.text = doc.text.replacen(&marker, &format!("![图片]({url})"), 1);
+                    for lib in &mut m.libraries {
+                        if let Some((path, doc)) = lib.docs.iter().find(|(_, d)| d.id == doc_id) {
+                            let text = doc.text.replacen(&marker, &format!("![图片]({url})"), 1);
+                            lib.edit_draft(&path.clone(), text);
+                            break;
+                        }
                     }
                 });
                 self.redraw();
